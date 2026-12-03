@@ -1,0 +1,23 @@
+# build output and test runs
+build/
+test/out/
+test/stash/
+test/void_out/
+test/void_stash/
+test/*.txt
+*.dll
+*.obj
+*.pdb
+*.map
+# local tooling and notes
+.codegraph/
+.claude/
+CLAUDE.md
+__pycache__/
+# the earlier prototype, not built
+parked/
+src/
+core/
+tests/
+enemy_mode.ini
+tools/_t.py

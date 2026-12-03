@@ -1,0 +1,14 @@
+curator_p 63
+dunwall_escape_streets_p 3
+dunwall_escape_tower_p 2
+dunwall_return_interior_p 32
+dunwall_return_streets_p 33
+dunwall_return_tower_p 33
+dust_p 31
+dust_return_p 0
+eotw_p 14
+institute_p 7
+madinv_streets_p 55
+madinventor_p 7
+palace_p 6
+palace_streets_p 22

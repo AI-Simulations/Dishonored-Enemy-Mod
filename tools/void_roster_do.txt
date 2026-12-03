@@ -1,0 +1,8 @@
+appartment_p 3
+bank_p 3
+boxing_p 3
+conservatory_p 25
+deep_void_p 0
+hollow_p 33
+rich_district_01_p 3
+rich_district_02_p 7
