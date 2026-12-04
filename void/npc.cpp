@@ -133,10 +133,23 @@ static std::vector<Pending> gPending;
 static bool ModelReady(void* e) { void* m = At<void*>(e, Off(idEntity_renderModelInfo)); return m && Readable(m, 8) && VCall<bool>(m, 4, 2); }   // idEntity::renderModelInfo: its model, loaded as a skinned one
 // Made by a spawner and never sent out. (Death of the Outsider also stops characters far from the player; those have been out.)
 bool Dormant(void* e) { return e && ((&At<uint8_t>(e, Off(idEntity_flags)))[1] & 1) && !(At<uint8_t>(e, Off(idEntity_m_savegameFlags)) & 4); }
+// A faction this map's table does not hold (a wolfhound in Aventa) leaves the character without an index there (the
+// game gives it one a frame after the spawn or the waking); the game's relationship question about it reads outside
+// the table (eng::MyRelationship catches that fault): one still without a side after a few seconds goes again.
+struct Sided { int id; double since; };
+static std::vector<Sided> gSided;
 void SpawnTick() {
+    for (size_t i = 0; i < gSided.size();) {
+        void* e = Resolve(gSided[i].id); int f = e ? FactionOf(e) : -1; bool in = f >= 0 && f < FactionCount();
+        if (e && in) Log("%s: faction %s after %.1f s", DefName(e), FactionName(f), Now() - gSided[i].since);
+        else if (e && Now() > gSided[i].since + 3) { Log("%s: faction index %d of %d, removed", DefName(e), f, FactionCount()); Print("%s has no side in this mission and was taken out again.", DefName(e)); Remove(e); }
+        else { ++i; continue; }
+        gSided.erase(gSided.begin() + i);
+    }
     for (size_t i = 0; i < gPending.size();) {
         Pending& p = gPending[i]; void* e = Resolve(p.id); bool done = !e;
-        if (e && ModelReady(e)) { TeleportEnt(e, p.at, p.yaw); At<uint8_t>(e, Off(idEntity_m_savegameFlags)) |= 4; { GameScope scope; WakeRaw(e); } Log("woke %s %s after %.1f s", EntName(e), DefName(e), Now() - p.since); done = true; }
+        if (e && ModelReady(e)) { TeleportEnt(e, p.at, p.yaw); At<uint8_t>(e, Off(idEntity_m_savegameFlags)) |= 4; { GameScope scope; WakeRaw(e); } Log("woke %s %s after %.1f s", EntName(e), DefName(e), Now() - p.since); done = true;
+            if (Component(e, "arkCpntFaction")) gSided.push_back({p.id, Now()}); }
         else if (e && Now() > p.since + 25) { Log("no model for %s %s: removed", EntName(e), DefName(e)); Remove(e); done = true; }
         if (done) gPending.erase(gPending.begin() + i); else ++i;
     }
@@ -206,6 +219,7 @@ void* SpawnNpc(const char* def, Vec3 at, float yaw, void* donor, const char* tak
     static int n; char name[96]; void* d = EntityDef(def); if (!d) { Log("no entity def %s", def); return nullptr; }
     for (bool used = true; used;) { sprintf_s(name, "sandbox_%d", ++n); used = false; for (void* x : Entities()) if (!strcmp(EntName(x), name)) { used = true; break; } }   // a name of its own: commands by name must not hit an older body
     gDonor = donor; gTake = take; gDrop = drop; gExtra = extra;
-    void* e = Spawn(d, at, yaw, name, gTake.empty() && gDrop.empty() && !extra ? nullptr : GraftEdit); Log("spawn %s -> %p %s", def, e, name); return e;
+    void* e = Spawn(d, at, yaw, name, gTake.empty() && gDrop.empty() && !extra ? nullptr : GraftEdit); Log("spawn %s -> %p %s", def, e, name);
+    if (e && Component(e, "arkCpntFaction")) gSided.push_back({IdOf(e), Now()}); return e;
 }
 }

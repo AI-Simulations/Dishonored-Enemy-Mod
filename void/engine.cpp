@@ -26,6 +26,7 @@ static const SymDef kSyms[] = {
     {"CountRet", 0x5fb45f, 0x661c0f, "84c07402ffc7"},                          // the same in the loop that counts them
     // HUD information message (arkHUDElementInformationMessage): (element, request) calls the movie's _C_ShowMessage(text, seconds)
     {"SetHealth", 0x852830, 0x8cf550, "488bc448895808574881eca0000000"},            // arkCpntHealth::SetHealth(this, float): clamps and tells the listeners
+    {"Relationship", 0x71d1d0, 0x454e20, "405355565741564883ec204c8bf1bb1000ff3f", "48895c240848896c24184889742420574883ec20"},   // arkFactionManager(DLC)::GetRelationship(manager, from, to): every AI question "how do I see him", entity overrides first, then the faction table
     {"FindDecl", 0x318b0, 0x31c60, "4488442418555657415441554156"},                 // (decl type, name, create, 0)
     {"entityDefs", 0x2710ff0, 0x27fbaa0, ""},                                          // the decl type of entity defs
     {"SetName", 0x9f6990, 0xa81e30, "4889542410 48894c2408 55"},                    // idEntity::SetName(this, name)
@@ -286,6 +287,16 @@ void* Component(void* e, const char* cls, bool exact) {
 float (*gHealthFilter)(void*, float); static void (*gSetHealth)(void*, float);
 static float Filtered(void* self, float h) { __try { return gHealthFilter(self, h); } __except (EXCEPTION_EXECUTE_HANDLER) { return h; } }
 static void MySetHealth(void* self, float h) { if (gHealthFilter) h = Filtered(self, h); gSetHealth(self, h); }
+// --- No Target: whoever asks how he sees this entity is told "friend" (0). The answer the game would give otherwise also
+// comes from per-entity overrides (hurt by the player, saw magic, a restricted area; Death of the Outsider keeps a table
+// per entity), so a change of the faction table alone does not reach those characters. ---
+void* volatile gFriendOfAll; static int (*gRelationship)(void*, void*, void*);
+static int GameRelationship(void* m, void* from, void* to) { __try { return gRelationship(m, from, to); } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; } }   // a character without a faction of this map made it fault: neutral
+static int MyRelationship(void* m, void* from, void* to) { void* f = gFriendOfAll; return f && to == f && from != f ? 0 : GameRelationship(m, from, to); }
+int Relationship(void* from, void* to, bool game) {   // -1: unknown (the manager's tables do not hold one of them)
+    void* g = GameLocal(); if (!g || !gRelationship) return -1; void* m = &At<char>(g, Off(gGame == kDoto ? idGameLocal_m_factionManagerDLC : idGameLocal_m_factionManager));
+    __try { return game ? gRelationship(m, from, to) : MyRelationship(m, from, to); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
 // Jump at a function's start; the bytes it replaces (whole instructions, none of them position dependent) run from a copy.
 void* Detour(uintptr_t at, void* mine, int len) {
     uint8_t* t = static_cast<uint8_t*>(VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)); if (!t) return nullptr;
@@ -342,6 +353,7 @@ bool EngineInit() {
     if (!Patch(&vt[10], &mine, 8)) return false;
     if (void* t = PrintfThunk()) { uint8_t j[14] = {0xff, 0x25, 0, 0, 0, 0}; memcpy(j + 6, &t, 8); Patch(reinterpret_cast<void*>(Sym("Printf")), j, sizeof j); }   // jmp [rip]: the stub is 16 bytes
     gSetHealth = reinterpret_cast<void (*)(void*, float)>(Detour(Sym("SetHealth"), MySetHealth, 15));   // mov rax,rsp; mov [rax+8],rbx; push rdi; sub rsp,0xa0
+    gRelationship = reinterpret_cast<int (*)(void*, void*, void*)>(Detour(Sym("Relationship"), MyRelationship, gGame == kDoto ? 15 : 19));   // d2 (19 bytes): push rbx (with REX)..r14; sub rsp,0x20; mov r14,rcx; mov ebx,imm32. doto: three mov [rsp+n],reg
     mod::MenuEarly();
     Log("engine ready"); return true;
 }

@@ -137,7 +137,7 @@ void CheatTick(float dt) {
     if (gSet[kMana].value) p->at<int>(0xa60) = p->at<int>(0xa64);
     if (gSet[kAmmo].value) for (int i = 0; i < 12; ++i) SetAmmo(p, i, -1);
     static bool nt; static double ntNext;
-    if (gSet[kNoTarget].value || nt) { if (Now() > ntNext || bool(gSet[kNoTarget].value) != nt) { nt = gSet[kNoTarget].value != 0; ntNext = Now() + 2; for (UObject* n : Npcs()) Blind(n, nt); } }
+    if (gSet[kNoTarget].value || nt) { if (Now() > ntNext || bool(gSet[kNoTarget].value) != nt) { nt = gSet[kNoTarget].value != 0; ntNext = Now() + 2; for (UObject* n : Npcs()) { Blind(n, nt); if (nt) Forget(n, p); } } }   // blind, deaf and numb, and those already after you lose you
     if (gSpeed != 1) ue::Set(p, "GroundSpeed", baseSpeed * gSpeed);
     if (gFreeze) for (UObject* n : Npcs()) ue::Set(n, "CustomTimeDilation", 0.0001f);
     if (gFly) {

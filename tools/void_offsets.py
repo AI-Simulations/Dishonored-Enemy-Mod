@@ -34,8 +34,9 @@ arkCpntAttributes.m_attributes arkCpntDoppelganger.m_timer arkCpntDoppelganger.m
 arkGameLogicStateInGame.m_entityMarkerManager arkEntityMarkerManager.m_markers arkEntityMarker.m_target arkEntityMarker.m_targetSpawnedId arkEntityMarker.m_attachedTargetPosition
 arkEntityMarker.m_markerOrigin arkEntityMarker.m_isRemoved arkEntityMarker.m_isHiding arkEntityMarkerObjective.m_cachedOptional arkCpntWallOfLight.m_powered
 arkCpntDoppelganger.m_stateMachine arkCpntDoppelganger.m_fastMoveTimer arkCpntDoppelganger.m_navigationCpnt arkCpntHealthEvolved.m_currentHealthType arkCpntHealth.m_attackerResponsibleForIncapacitated arkCpntPlayerChaos.m_currentChaosLevel arkCpntPlayerChaos.m_currentChaosPoints
+arkCpntAIKnowledge.m_blackboard arkBlackboard_Knowledge.m_attentionTargets arkRecordKd_AttentionTarget.m_perceivedRelationship arkRecordKd_AttentionTarget.m_cachedRelationship
 """.split()
-SIZES = "arkMenuOptionSetting arkMenuOptionWidget arkFactionRelationShip_t idEntity arkPlayer arkInventoryItem".split()
+SIZES = "arkMenuOptionSetting arkMenuOptionWidget arkFactionRelationShip_t idEntity arkPlayer arkInventoryItem arkRecordKd_AttentionTarget".split()
 def load(path):
     cls = {}; cur = None
     for l in open(path):

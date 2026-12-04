@@ -45,12 +45,12 @@ static const char* const kNames[] = {
     nullptr, nullptr,
     "watch", "test run: puts you a few metres from the protagonist, looking at her",
     "pro", "test run: pro markers | loot | goal | hop [m] | cast <power> | mana [points] | native 0|1",
-    "decls", "test run: decls <who> [full]", "graft", "test run: graft <donor> <take> <drop> [faction]: the parts the next spawn <def> gets", "myfaction", "test run: myfaction <index>", "item", "test run: item <name> <quantity>", "optgameplay", "test run: optgameplay [0-3]: shows an option list of the main menu", "mainshow", "test run: the main menu from its first screen", "homeshow", "test run: the main menu's Home list", "linkfn", "test run: linkfn <movie function>: what the start button calls; the held start is dropped", "strid", "test run: strid <text key>", "memstr", "test run: memstr <text> [bytes around]", "setuppage", "test run: setuppage <button 0|1> <title 0-2> <no page 0|1>", "sect", "test run: the campaign screen's state", "optmode", "test run: optmode <0-7>", "roster", "test run: the enemy kinds that live in this map",
+    "decls", "test run: decls <who> [full]", "graft", "test run: graft <donor> <take> <drop> [faction]: the parts the next spawn <def> gets", "myfaction", "test run: myfaction <index>", "item", "test run: item <name> <quantity>", "optgameplay", "test run: optgameplay [0-3]: shows an option list of the main menu", "mainshow", "test run: the main menu from its first screen", "homeshow", "test run: the main menu's Home list", "linkfn", "test run: linkfn <movie function>: what the start button calls; the held start is dropped", "strid", "test run: strid <text key>", "memstr", "test run: memstr <text> [bytes around]", "setuppage", "test run: setuppage <button 0|1> <title 0-2> <no page 0|1>", "sect", "test run: the campaign screen's state", "optmode", "test run: optmode <0-7>", "roster", "test run: the enemy kinds that live in this map", "seen", "test run: seen [metres]: your health and how the characters near you see you (game, answered)",
     nullptr, nullptr};
 const char* const* CheatNames() { return kNames; }
 const char* const* TestNames() { const char* const* n = kNames; while (*n) n += 2; return n + 2; }   // only registered in a test run
 static int gGraftDonor, gGraftFaction = -1; static std::string gGraftTake, gGraftDrop;   // test: spawn <def> with another character's component decls
-static int gFly; static Vec3 gFlyPos; static int gNoTargetFaction = -1;
+static int gFly; static Vec3 gFlyPos;
 static int Toggle(const std::vector<std::string>& a, int cur) { return a.size() > 1 ? (a[1] == "on" ? 1 : atoi(a[1].c_str()) != 0) : !cur; }
 static const char* OnOff(int b) { return b ? "ON" : "OFF"; }
 static void* Cp(const char* cls, bool exact = true) { void* p = Player(); return p ? Component(p, cls, exact) : nullptr; }
@@ -109,6 +109,10 @@ bool Cheat(const std::vector<std::string>& a) {
     if (c == "respawns" || c == "distance") { Id id = c == "respawns" ? kRespawns : kDistance; int v = atoi(w.c_str()); if (!w.empty() && v >= 0 && v < static_cast<int>(gSet[id].names.size())) { gSet[id].value = v; SaveSettings(); } Print("%s: %s", gSet[id].label, gSet[id].names[gSet[id].value]); return true; }
     if (c == "cmdlist") { for (const char* const* n = kNames; *n; n += 2) Print("%-20s %s", n[0], n[1]); return true; }
     if (c == "clear") { ConsoleClear(); return true; }
+    if (c == "seen") { void* p = Player(); if (!p) return true; float r = w.empty() ? 25 : static_cast<float>(atof(w.c_str())); Print("seen health %.0f notarget %d", Health(p), gSet[kNoTarget].value);
+        for (void* e : Npcs()) { float d = Len(Origin(e) - Origin(p)); if (d <= r) { int att = -1; if (void* k = Component(e, "arkCpntAIKnowledge")) { List& l = At<List>(k, Off(arkCpntAIKnowledge_m_blackboard) + Off(arkBlackboard_Knowledge_m_attentionTargets)); for (int i = 0, n = l.Num(); i < n && n < 64; ++i) { char* q = static_cast<char*>(l.data) + i * Off(sizeof_arkRecordKd_AttentionTarget); if (At<int>(q, 0xc) == IdOf(p)) att = At<int>(q, Off(arkRecordKd_AttentionTarget_m_perceivedRelationship)); } }
+            Vec3 o = Origin(e); Print("seen %s %.1fm hp %.0f faction %s game %d answer %d attention %d at %.1f %.1f %.1f", DefName(e), d, Health(e), FactionName(FactionOf(e)), Relationship(e, p, true), Relationship(e, p, false), att, o.x, o.y, o.z); } }
+        return true; }
     if (c == "roster") { int k[8] = {}; for (void* e : Npcs()) if (Hostile(e)) ++k[0]; Print("roster %s %u hostile %d player %d other%s", MapKey().c_str(), SandboxRoles(), k[0], Player() ? 1 : 0, SandboxOthers().c_str()); return true; }
     if (c == "mainshow") { extern bool MenuShowMain(); Print(MenuShowMain() ? "main menu shown" : "no main menu"); return true; }
     if (c == "memstr") { if (a.size() > 1) probe::FindText(a[1].c_str(), a.size() > 2 ? atoi(a[2].c_str()) : 0); Print("searching"); return true; }
@@ -173,19 +177,28 @@ bool Cheat(const std::vector<std::string>& a) {
     return true;
 }
 void CheatTick(float dt) {
-    void* p = Player(); static void* last; if (p != last) { last = p; gFly = 0; gNoTargetFaction = -1; }
+    void* p = Player(); static void* last; if (p != last) { last = p; gFly = 0; }
     gPlayerHealth = p ? HealthOf(p) : nullptr; gHealthFilter = HealthFilter;
     LoadoutTick();
+    gFriendOfAll = p && gSet[kNoTarget].value ? p : nullptr;   // notarget: the engine's relationship answer (eng::MyRelationship); off, the game's own again
     if (!p) return;
+    // A character keeps how it saw each of its attention targets (the game refreshes that only when a relationship changes
+    // its own way), so one already fighting you would go on: its record of you is told the new answer, and on switch-off the game's.
+    static bool ntWas; static double ntNext;
+    if (gSet[kNoTarget].value || ntWas) if (Now() > ntNext || ntWas != (gSet[kNoTarget].value != 0)) {
+        ntWas = gSet[kNoTarget].value != 0; ntNext = Now() + 0.5; int me = IdOf(p);
+        for (void* e : Npcs()) if (void* k = Component(e, "arkCpntAIKnowledge")) {
+            List& l = At<List>(k, Off(arkCpntAIKnowledge_m_blackboard) + Off(arkBlackboard_Knowledge_m_attentionTargets)); int n = l.Num(), sz = Off(sizeof_arkRecordKd_AttentionTarget);
+            if (n <= 0 || n > 64 || !Readable(l.data, n * sz)) continue;
+            for (int i = 0; i < n; ++i) { char* r = static_cast<char*>(l.data) + i * sz; if (At<int>(r, 0xc) != me) continue;   // +0xc: the target's spawn id (arkAIPerception, both games)
+                int rel = Relationship(e, p, !ntWas); if (rel < 0) continue; At<int>(r, Off(arkRecordKd_AttentionTarget_m_perceivedRelationship)) = rel; At<int>(r, Off(arkRecordKd_AttentionTarget_m_cachedRelationship)) = rel; }
+        }
+    }
     if (gSet[kMana].value) if (void* m = Cp("arkCpntMana")) { float mx = MaxMana(); if (At<float>(m, Off(arkCpntMana_m_mana)) < mx) At<float>(m, Off(arkCpntMana_m_mana)) = mx; }
     if (void* inv = Cp("arkCpntInventory")) {   // the game's own counter of reasons not to use up ammunition
         static bool mine; static void* held; int& lock = At<int>(inv, Off(arkCpntInventory_m_cannotLoseAmmo)); if (inv != held) { held = inv; mine = false; }
         if (gSet[kAmmo].value && !mine) { ++lock; mine = true; } else if (!gSet[kAmmo].value && mine) { if (lock > 0) --lock; mine = false; }
     }
-    // notarget: every faction sees the player's faction as a friend; the game's own values come back when it is switched off
-    int f = FactionOf(p);
-    if (gSet[kNoTarget].value) { if (f >= 0) { gNoTargetFaction = f; for (int i = 0, n = FactionCount(); i < n; ++i) if (i != f && Relation(i, f) == 2) SetRelation(i, f, 0); } }
-    else if (gNoTargetFaction >= 0) { for (int i = 0, n = FactionCount(); i < n; ++i) if (i != gNoTargetFaction) SetRelation(i, gNoTargetFaction, Relation(i, gNoTargetFaction, true)); gNoTargetFaction = -1; }
     if (gFly) {
         void* pc = Cp("arkCpntPlayerController"); Vec3 in = pc ? At<Vec3>(pc, Off(arkCpntPlayerController_m_inputMoveCmd)) : Vec3{};
         float yaw = ViewYaw() / 57.29578f, pitch = gFly == 2 ? 0 : ViewPitch() / 57.29578f, sp = (GetKeyState(VK_SHIFT) & 0x8000) ? 18.f : 7.f;

@@ -273,6 +273,16 @@ def test_test_commands_are_refused_outside_a_test_run():
 def test_an_unknown_enemy_is_no_grand_guard():
     s = read('void/sandbox.cpp'); f = s[s.index('static int RoleOf('):s.index('void* SandboxProtagonist()')]
     assert 'return 0;' in f and 'return 1;' not in f and 'role = raw ? raw : 1' in s
+def test_no_target_is_the_engines_relationship_answer():
+    e = read('void/engine.cpp'); c = read('void/cheats.cpp'); t = c[c.index('void CheatTick('):]
+    d2, doto = re.search(r'\{"Relationship", 0x71d1d0, 0x454e20, "(\w+)", "(\w+)"\}', e).groups()
+    assert 'MyRelationship, gGame == kDoto ? %d : %d)' % (len(doto) // 2 - 5, len(d2) // 2) in e   # whole instructions: d2 all 19 bytes, doto the three 5-byte movs
+    assert '__except (EXCEPTION_EXECUTE_HANDLER) { return -1; }' in e[e.index('int Relationship('):]   # a character the manager does not hold made the game's own answer fault
+    assert 'return f && to == f && from != f ? 0 : GameRelationship(m, from, to);' in e and '__except (EXCEPTION_EXECUTE_HANDLER) { return 1; }' in e[e.index('static int GameRelationship('):] and 'gFriendOfAll = p && gSet[kNoTarget].value ? p : nullptr;' in t
+    assert 'SetRelation(' not in t and 'At<int>(r, 0xc) != me' in t and 'int rel = Relationship(e, p, !ntWas); if (rel < 0) continue;' in t   # no faction table; records of characters already fighting you
+def test_sideless_spawns_go_after_the_game_gave_no_faction():   # the index is set a frame after the spawn: not checked at once
+    n = read('void/npc.cpp'); c = read('void/cheats.cpp')
+    assert n.count('gSided.push_back(') == 2 and 'Now() > gSided[i].since + 3' in n and 'has no side' not in c
 def test_notes(): assert len(read('docs/void_notes.md')) > 2000
 if __name__ == '__main__':
     bad = 0

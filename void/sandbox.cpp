@@ -211,7 +211,7 @@ static int ProFaction() {
     return best >= 0 ? best : pf;
 }
 static void Sides(void* p) {
-    int pf = FactionOf(p); if (pf < 0 || S.faction < 0 || gSet[kNoTarget].value) return;
+    int pf = FactionOf(p); if (pf < 0 || S.faction < 0) return;   // No Target does not touch the table (eng::gFriendOfAll answers for the player)
     int war = Now() < S.proLeaveUntil || S.sneak ? 1 : 2;   // while the protagonist moves on after a kill, he leaves you alone; sneaking she does not show herself either
     for (int i = 0, n = FactionCount(); i < n; ++i) { if (i == pf) continue; SetRelation(i, pf, i == S.proFaction ? war : i == S.faction ? 0 : Relation(i, S.faction, true)); SetRelation(pf, i, i == S.proFaction ? 2 : i == S.faction ? 0 : Relation(S.faction, i, true)); }
     if (S.proFaction >= 0 && S.proFaction != pf) { SetRelation(S.proFaction, S.faction, S.sneak ? 1 : 2); SetRelation(S.faction, S.proFaction, S.sneak || ProUnseen() || ProDisguised() ? 1 : 2); }   // the protagonist and your side are at war in every mission; unseen or disguised, nobody goes for her

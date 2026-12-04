@@ -56,6 +56,8 @@ void* Spawn(void* def, Vec3 at, float yaw, const char* name, void (*edit)(void* 
 bool PatchImport(const char* dll, const char* name, void* fn, void** old);   // replaces one import of the exe
 float TimeScale(); bool SetTimeScale(float s);   // speed of the whole game (its clock), 1 normal
 void* Detour(uintptr_t at, void* mine, int len);   // jump at a function's start (len: whole position-independent instructions, 14 bytes or more); returns the way to call the original
+int Relationship(void* from, void* to, bool game);   // how from sees to (0 friend, 1 neutral, 2 enemy, 3 none); game: without No Target
+extern void* volatile gFriendOfAll;   // No Target: every other entity sees this one (the player) as a friend; null: the game's own answer
 extern float (*gHealthFilter)(void* healthComponent, float newHealth);   // sees every health change; returns the health to set (any thread)
 void* Player();                        // the human's entity, null in menus
 bool DoubleWithoutPower(bool on);      // Dishonored 2: lets the power's double live as a character of the sandbox; false when it cannot
