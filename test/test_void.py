@@ -283,6 +283,11 @@ def test_no_target_is_the_engines_relationship_answer():
 def test_sideless_spawns_go_after_the_game_gave_no_faction():   # the index is set a frame after the spawn: not checked at once
     n = read('void/npc.cpp'); c = read('void/cheats.cpp')
     assert n.count('gSided.push_back(') == 2 and 'Now() > gSided[i].since + 3' in n and 'has no side' not in c
+def test_play_as_changes_the_list_in_place():   # no close and reopen of the screen: what the movie's tab buttons do (optionsList.data = settingsSorted[tab])
+    m = read('void/menu.cpp'); e = read('void/engine.cpp'); r = m[m.index('static void Rebuild('):m.index('static uintptr_t gPollRet')]
+    assert '"settingsSorted"' in m and '"settingsTabs"' in m and 'Iggy<int>("IggySetRef", &list, uintptr_t(0), "data", rows)' in m and '"initSelectedIndex", select' in m and '"enabled", 1' in m and 'FindScreen(f, &child' in m   # the pause menu has the screen deeper than the root's children
+    assert r.index('inPlace = InPlace(') < r.index('vt[11]') and 'if (inPlace != 0) {' in r   # leaving and showing the section again only where the in-place change failed
+    for n in ('IggyName', 'IggyNameRef', 'IggyArrayRef', 'IggyPathOfRef', 'IggyRefOfPath', 'IggyRefOfValue', 'IggyRefFree', 'IggyCall', 'IggySetBool', 'IggySetS32', 'IggySetRef', 'IggyGetS32'): assert '{"%s", 0x' % n in e, n
 def test_notes(): assert len(read('docs/void_notes.md')) > 2000
 if __name__ == '__main__':
     bad = 0

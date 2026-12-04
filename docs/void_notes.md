@@ -590,3 +590,23 @@ and the runaway position is diagnosed.
 - **Checked:** D2 replay (button, title, Enter starts, mission loads), D2 New Game through the page ("Start new game", Enter, the new game loads as a guard),
   DOTO replay (the same, mission loads), D2 without the page (`setuppage 1 1 1`): the question box, Start, the
   mission loads. Not possible to try in the hidden runs: a mouse click and the pad's A on the button.
+
+## 2026-12-04: Play As changes the list in place
+
+- Changing Play As (or a page row) used to leave the options section and show it again (vtable slots 11, 8, 4, 6, then Down
+  keys to walk back to the row): the whole screen closed and reopened. Now only slots 8 and 4 run (they put the new rows
+  in optionsData.currentSection), then the screen's ActionScript is driven through Iggy's value-path API the way its tab
+  buttons do it: read currentSection.settingsTabs (maps the rows into tabs again), optionsList.data =
+  currentSection.settingsSorted[0], selection.initSelectedIndex = the changed row, optionsList.enabled = true. The old
+  path stays as the fallback when any step fails. The screen is the first display object with an optionsList under the
+  movie root (main menu: a child of the root; pause menu: deeper), found by getChildAt.
+- Iggy (1.2.48, linked into the exe) functions used, D2 / DOTO: CreateFastNameUTF8 0x11d4fa0 / 0x127ec10, ValuePathMakeNameRef
+  0x11d5420 / 0x127f090, MakeArrayRef 0x11d53e0 / 0x127f050, PathFromRef 0x11d53c0 / 0x127f030, RefFromPath 0x11d5850 /
+  0x127f4c0, ref of a returned atom 0x11d7720 / 0x12813a0, RefFree 0x11d57b0 / 0x127f420, CallMethodRS 0x11d7b00 /
+  0x1281780, SetBooleanRS 0x11d5950 / 0x127f5c0, SetS32RS 0x11d5a20 / 0x127f690, SetValueRefRS 0x11d5c00 / 0x127f870,
+  GetS32RS 0x11d5230 / 0x127eea0. Getters and calls answer 0 when done, the Set*RS functions true.
+- Checked in both games (main menu Gameplay, Mission Setup from Missions and New Game, the pause menu in a mission):
+  rows change where they are, the title stays, the cursor ends on Play As, START still starts the mission, the
+  "Apply settings?" box still comes after a game row was changed. Left over, pause menu only: for one frame the
+  highlight is on the first row before it lands on Play As, and the Killcam stepper can stay drawn mid-slide until the
+  list is opened again (its value is not changed: no Apply box, Normal when reopened).

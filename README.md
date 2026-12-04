@@ -6,7 +6,7 @@ Play Dishonored missions as the enemy soldiers while a computer-controlled Corvo
 
 Settings live in the game's own menus:
 
-- **Options → Sandbox** (main menu and pause menu) shows only the pages that apply. Playing as the protagonist: Play As, Your Weapons, Your Powers and Cheats. Playing as a soldier: Play As, Your Weapons, Your Powers, Protagonist, the computer protagonist's power page (Corvo's or Daud's, by who he is in this mission) and Cheats. Changing Play As, Protagonist or a Your Weapons / Your Powers preset rebuilds the pages at once and keeps the cursor on that row.
+- **Options → Sandbox** (main menu and pause menu) shows only the pages that apply. Playing as the protagonist: Play As, Your Weapons, Your Powers and Cheats. Playing as a soldier: Play As, Your Weapons, Your Powers, Protagonist, the computer protagonist's power page (Corvo's or Daud's, by who he is in this mission) and Cheats. Changing Play As, Protagonist or a Your Weapons / Your Powers preset updates the rows in place at once (the list is not closed and opened again; the title, the scroll position and the cursor on that row stay).
 - **New Game** and **Missions → pick a mission** first show a **Mission Setup** page with the same settings. The **Start new game** / **Start mission** button at the bottom of every page (Enter, A or a click) continues. New Game then goes on to the game's own difficulty screen; Missions goes on to the game's own "overwrite autosaves" question. The Knife of Dunwall's and The Brigmore Witches' own main menus (the DLC tab of Missions) have no Options screen: there the Mission Setup page opens in the game's pause-menu screen over the DLC menu before New Game and before a mission; Back returns to the DLC menu.
 
 | Page | Settings |

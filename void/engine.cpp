@@ -60,6 +60,19 @@ static const SymDef kSyms[] = {
     {"OptReg", 0x612b00, 0x6788f0, "48895c24104889742418574883ec20488bfa488b"},      // arkMainMenuSectionOptions: registers the movie's callbacks (this, arkIggyFile)
     {"OptPick", 0x613230, 0x679020, "40574883ec20418b4008"},                         // its "OnOptionSectionSelected" (this, arkIggyFile, {values, count}): shows one of the four option lists, from any screen of the main menu
     {"OptBack", 0x6132c0, 0x6790b0, "40534883ec20418b4008488bd925ffffff00"},         // its "OnBackFromSettingsList" (same arguments): Back in a list
+    // Iggy 1.2.48, the menus' Flash player (linked into the exe): enough of its API to change an option list in place
+    {"IggyName", 0x11d4fa0, 0x127ec10, "48895c2420574881ec50080000488b05"},          // IggyPlayerCreateFastNameUTF8(player, text, length)
+    {"IggyNameRef", 0x11d5420, 0x127f090, "48895c2408574883ec20498bc0488bda"},       // IggyValuePathMakeNameRef(out path, parent path, name)
+    {"IggyArrayRef", 0x11d53e0, 0x127f050, "4885d275134c8d05????????ba980100"},       // IggyValuePathMakeArrayRef(out path, array path, index)
+    {"IggyPathOfRef", 0x11d53c0, 0x127f030, "c74124040000004889114c89411848c7"},     // IggyValuePathFromRef(out path, player, value ref)
+    {"IggyRefOfPath", 0x11d5850, 0x127f4c0, "48895c24188954241048894c24085748"},     // IggyValueRefFromPath(path, weak): a value held until IggyRefFree
+    {"IggyRefOfValue", 0x11d7720, 0x12813a0, "40534883ec20488bd94883fa07746248"},    // (player, ActionScript value, weak): the value ref the line above makes
+    {"IggyRefFree", 0x11d57b0, 0x127f420, "4c8bc94885d20f8488000000488b8940"},       // IggyValueRefFree(player, value ref)
+    {"IggyCall", 0x11d7b00, 0x1281780, "48895c241048896c2418488974242041", "48895c241048896c2418574156415748"},   // IggyPlayerCallMethodRS(player, result, object path, name, count, arguments)
+    {"IggySetBool", 0x11d5950, 0x127f5c0, "40534883ec30488d05????????33db45"},       // IggyValueSetBooleanRS(object path, 0, field, value)
+    {"IggySetS32", 0x11d5a20, 0x127f690, "48895c240848896c2410488974241857"},        // IggyValueSetS32RS(object path, 0, field, value)
+    {"IggySetRef", 0x11d5c00, 0x127f870, "48895c241048896c2418488974242057"},        // IggyValueSetValueRefRS(object path, 0, field, value ref)
+    {"IggyGetS32", 0x11d5230, 0x127eea0, "40534883ec40488d442430498bd94533"},        // IggyValueGetS32RS(object path, 0, field, out): 0 when it has the field
     {"SetLod", 0x9fef40, 0, "48896c2418574883ec208b819c020000"},                    // idEntity: takes a level of detail (entity, the wanted level); the actual one is the lower of it and m_requestedMaxLODLevel. Its components stop and resume by it
     {"NavInit", 0x434820, 0x4593d0, "48895c2408574883ec308b0233ff0f29742420f30f107424608901"},   // arkNavigationRequestData(out, goal, speed, speed at the goal, tolerance)
     {"NavPoint", 0x709b50, 0x7784f0, "4883ec684c8b89"},                           // arkCpntNavigation: the navmesh point at a position (pos, out), false when there is none near it

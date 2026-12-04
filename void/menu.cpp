@@ -93,6 +93,9 @@ static int gFillState = -2; static bool gArmed, gRebuild;   // gRebuild: Play As
 // The game's own way to show a section again: what its menu does when the section is left (slot 11, as Esc does) and
 // chosen again (exe+0x612ac0: slot 8 takes the rows down, slot 4 builds them for the list kept at +0x70; then slot 6
 // sends them to the screen, _C_ShowOptionSection). Without the leaving step the list on the screen loses the keyboard.
+// That closes and opens the whole screen (its animations, the title, the selection back on the first row). Now only
+// slots 8 and 4 are called, which put the new rows into the movie's data, and the screen on show takes them the way
+// its own tab buttons change the list (InPlace); the full way is kept for a movie where that cannot be done.
 // A Down key for the options movie, handed over the way the game hands it the keyboard's (exe+0x4b5f3): an Iggy key
 // event (10 pressed, 9 released; key code 40) dispatched to the player of the section's movie file.
 static void MovieKey2(void* s, bool down) {
@@ -100,14 +103,63 @@ static void MovieKey2(void* s, bool down) {
     char ev[64] = {}, result[64] = {}; reinterpret_cast<void (*)(void*, int, int, int)>(make)(ev, down ? 10 : 9, 40, 0); reinterpret_cast<int (*)(void*, void*, void*)>(send)(player, ev, result);
 }
 static void MovieKey(void* s, bool down) { __try { MovieKey2(s, down); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+// The options screen's ActionScript (AbsOptionSectionScreen, read from the movie in memory) changes its list the way
+// its tab buttons do: optionsList.data = currentSection.settingsSorted[tab]. Its getter settingsTabs maps the section's
+// rows into tabs again (settingsSorted keeps the old mapping until then), and the list makes its rows anew where they
+// are: no screen is left or entered, the title and the tabs stay. The list is disabled by that and its selection put
+// on the first row, so it is enabled again with the selection on the changed row. The sandbox rows are on tab 0. Iggy's value paths: +0 player, +8 parent, +0x10
+// name, +0x18 value ref, +0x20 index, +0x24 kind (2 the root).
+struct IggyPath { void* f; IggyPath* parent; uintptr_t name; void* ref; int index, kind; };
+struct IggyValue { int type; uintptr_t raw; double num; uintptr_t pad; };   // IggyDataValue: type 4 a number; raw: what a call returned. Getters and calls answer 0 when done, setters true
+template <class R, class... A> static R Iggy(const char* sym, A... a) { return reinterpret_cast<R (*)(A...)>(Sym(sym))(a...); }
+// The options screen: the first display object under the root that has an optionsList (the main menu has it as a
+// child of the root, the pause menu deeper). Answers a value ref of it, freed by the caller.
+static void* FindScreen(void* f, IggyPath* parent, uintptr_t at, int depth) {
+    int n = 0, k = 0; if (Iggy<int>("IggyGetS32", parent, uintptr_t(0), "numChildren", &n) != 0) return nullptr;
+    for (int i = n - 1; i >= 0; --i) {
+        IggyValue arg = {4, 0, static_cast<double>(i), 0}, res = {};
+        if (Iggy<int>("IggyCall", f, &res, parent, at, 1, &arg) != 0 || !res.raw) continue;
+        void* ref = Iggy<void*>("IggyRefOfValue", f, res.raw, 0); if (!ref) continue;
+        IggyPath child, list; Iggy<void>("IggyPathOfRef", &child, f, ref); Iggy<int>("IggyNameRef", &list, &child, "optionsList");
+        if (Iggy<int>("IggyGetS32", &list, uintptr_t(0), "numChildren", &k) == 0) return ref;
+        void* deeper = depth > 0 ? FindScreen(f, &child, at, depth - 1) : nullptr; Iggy<void>("IggyRefFree", f, ref); if (deeper) return deeper;
+    }
+    return nullptr;
+}
+static int InPlace2(void* f, int select) {
+    IggyPath root = {f, nullptr, 0, nullptr, -1, 2}, data, section, sorted, tab0, tabs, screen, list, sel;
+    void* ref = FindScreen(f, &root, Iggy<uintptr_t>("IggyName", f, "getChildAt", 10), 3); if (!ref) return -4;
+    Iggy<int>("IggyNameRef", &data, &root, "optionsData"); Iggy<int>("IggyNameRef", &section, &data, "currentSection");
+    Iggy<int>("IggyNameRef", &sorted, &section, "settingsSorted"); Iggy<void>("IggyArrayRef", &tab0, &sorted, 0);
+    Iggy<int>("IggyNameRef", &tabs, &section, "settingsTabs"); if (void* t = Iggy<void*>("IggyRefOfPath", &tabs, 0)) Iggy<void>("IggyRefFree", f, t);   // read: maps the rows again
+    Iggy<void>("IggyPathOfRef", &screen, f, ref); Iggy<int>("IggyNameRef", &list, &screen, "optionsList");
+    void* rows = Iggy<void*>("IggyRefOfPath", &tab0, 0); int r = -3;
+    if (rows) { r = Iggy<int>("IggySetRef", &list, uintptr_t(0), "data", rows) ? 0 : -3; Iggy<void>("IggyRefFree", f, rows); }
+    // The data reset the selection (none, the first row to come, disabled); enabling the list selects initSelectedIndex
+    // at once, where setting selectedIndex on the disabled list showed the first row for a frame.
+    Iggy<int>("IggyNameRef", &sel, &list, "selection"); Iggy<int>("IggySetS32", &sel, uintptr_t(0), "initSelectedIndex", select);
+    Iggy<int>("IggySetBool", &list, uintptr_t(0), "enabled", 1);
+    Iggy<void>("IggyRefFree", f, ref); return r;
+}
+static int InPlace(void* s, int select) {
+    void* file = At<void*>(s, 0x70); void* f = file && Readable(file, 0x1610) ? At<void*>(file, 0x1608) : nullptr; if (!f || !Sym("IggyCall")) return -5;
+    __try { return InPlace2(f, select); } __except (EXCEPTION_EXECUTE_HANDLER) { return -6; }
+}
 static Setting* gChanged; static int gMoveDown; static double gMoveAt;   // after the rows are shown again the selection is on the first row: it is walked back to the row that was changed, by Down keys given to the menu's movie
-int gRebuildMode = 7;   // test run: which of the calls are made (console: optmode)
+int gRebuildMode = 15;   // test run: which of the calls are made (console: optmode); 8: in place
 static void Rebuild(void* s) {
     void* file = At<void*>(s, 0x70); uintptr_t* vt = At<uintptr_t*>(s, 0); if (!file || !Readable(file, 8) || At<void*>(file, 0) != gFileVt) return;
     gRebuildAt = Now(); unsigned title = gPageTitle; bool titled = gPage && gPageDecl && title && gTitleMode && Title(gPageDecl, title);
-    GameScope scope; if (gRebuildMode & 4) reinterpret_cast<void (*)(void*, int)>(vt[11])(s, 0); if (gRebuildMode & 1) reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file); if (gRebuildMode & 2) reinterpret_cast<void (*)(void*)>(vt[6])(s);
+    GameScope scope; int inPlace = -7;
+    if (gRebuildMode & 8) {
+        reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file);
+        int row = -1; for (int i = 0; i < N(); ++i) if (gShown[i] == gChanged) row = gFirstRow + i;
+        inPlace = InPlace(s, row < 0 ? 0 : row);
+    }
+    if (inPlace != 0) { if (gRebuildMode & 4) reinterpret_cast<void (*)(void*, int)>(vt[11])(s, 0); if (gRebuildMode & 1) reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file); if (gRebuildMode & 2) reinterpret_cast<void (*)(void*)>(vt[6])(s); }
     if (titled) Title(gPageDecl, title);
-    gMoveDown = 0; for (int i = 0; i < N(); ++i) if (gShown[i] == gChanged) gMoveDown = gFirstRow + i; gMoveAt = Now() + 0.25; if (!TestDir().empty()) Log("rows shown again: %d sandbox rows from row %d, %d shown, selection %d down", N(), gFirstRow, gRowsShown, gMoveDown);
+    gMoveDown = 0; if (inPlace != 0) for (int i = 0; i < N(); ++i) if (gShown[i] == gChanged) gMoveDown = gFirstRow + i;
+    gMoveAt = Now() + 0.25; if (!TestDir().empty()) Log("rows shown again%s (%d): %d sandbox rows from row %d, %d shown, selection %d down", inPlace == 0 ? " in place" : "", inPlace, N(), gFirstRow, gRowsShown, gMoveDown);
 }   // gArmed: the rows were on the screen at the last tick too
 static uintptr_t gPollRet; static bool gPolling, gPollDirty; static int gPollK;
 static bool MyVisible(void* self, void* setting) {
