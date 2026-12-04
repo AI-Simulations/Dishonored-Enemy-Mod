@@ -240,6 +240,7 @@ static void Run2(const std::string& line) {
             XINPUT_GAMEPAD g = {}; g.wButtons = static_cast<WORD>(strtoul(arg(0).c_str(), nullptr, 16)); DWORD ms = a.size() > 1 ? strtoul(arg(1).c_str(), nullptr, 0) : 120;
             g.sThumbLX = static_cast<SHORT>(atoi(arg(2).c_str())); g.sThumbLY = static_cast<SHORT>(atoi(arg(3).c_str())); g.sThumbRX = static_cast<SHORT>(atoi(arg(4).c_str())); g.sThumbRY = static_cast<SHORT>(atoi(arg(5).c_str()));
             g.bLeftTrigger = static_cast<BYTE>(atoi(arg(6).c_str())); g.bRightTrigger = static_cast<BYTE>(atoi(arg(7).c_str()));
+            SendMessageW(Window(), WM_NCACTIVATE, TRUE, 0);   // the game reads the pad only while it thinks its window is active, which on the hidden desktop it never is
             gPad = g; ++gPadPacket; gPadUntil = GetTickCount() + ms; Sleep(ms + 60); Say("ok"); }
         else if (c == "ekey") {  int k = static_cast<int>(strtoul(arg(0).c_str(), nullptr, 16)); if (arg(1) != "up") InjectKey(k, true); if (arg(1) != "down") InjectKey(k, false); Say("ok"); }
         else if (c == "key") {   // key <scan code hex> [down|up] [hold ms]: through DirectInput, as the game reads it
@@ -257,6 +258,12 @@ static void Run2(const std::string& line) {
             if (FILE* f = fopen((gDir + "\\" + arg(0)).c_str(), "wb")) { fwrite(gCap.data(), 1, gCap.size(), f); fclose(f); } Say("%zu bytes", gCap.size()); gCap.clear(); }
         else if (c == "shot") { if (!gChain) FindChain(); std::string p = gDir + "\\" + arg(0) + ".bmp"; uintptr_t r = OnMain(Shot, const_cast<char*>(p.c_str())); Say("%s %llx", (r & 0xff) ? "failed" : "ok", r); }
         else if (c == "base") Say("%llx game %d wnd %p", gBase, gGame, Window());
+        else if (c == "cursor") {   // cursor <x> <y>: where the game finds the mouse, in its window's client pixels (GetCursorPos answers it from now on)
+            static POINT at; static bool hooked; at.x = atoi(arg(0).c_str()); at.y = atoi(arg(1).c_str());
+            struct F { static BOOL WINAPI Get(LPPOINT p) { if (!p) return FALSE; POINT q = at; ClientToScreen(Window(), &q); *p = q; return TRUE; } };
+            if (!hooked) { uint8_t* f = reinterpret_cast<uint8_t*>(GetProcAddress(GetModuleHandleA("user32.dll"), "GetCursorPos")); uintptr_t to = reinterpret_cast<uintptr_t>(&F::Get); DWORD old;
+                if (f && VirtualProtect(f, 12, PAGE_EXECUTE_READWRITE, &old)) { f[0] = 0x48; f[1] = 0xb8; memcpy(f + 2, &to, 8); f[10] = 0xff; f[11] = 0xe0; VirtualProtect(f, 12, old, &old); hooked = true; } }
+            Say("%s %ld %ld", hooked ? "ok" : "failed", at.x, at.y); }
         else if (c == "msg") { PostMessageW(Window(), strtoul(arg(0).c_str(), nullptr, 0), Addr(arg(1)), Addr(arg(2))); Say("ok"); }
         else if (c == "modes") { char l[900]; Modes(l, sizeof l); Say("modes%s", l); }   // the first r_mode index of every size in the display's mode list (Death of the Outsider)
         else if (c == "size") {   // size <w> <h>: the client area of the game's window (Death of the Outsider ignores the window size of its config file)

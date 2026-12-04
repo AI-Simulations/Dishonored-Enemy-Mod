@@ -238,6 +238,8 @@ def test_the_setup_step_is_a_page_of_the_options_menu():
     assert 'gHeldGo = false; gStartSelf = nullptr; gStep = -1;' in m and 'gHomeDue = true;' in m           # Back drops it and shows the main menu
     assert 'At<int>(w, 0) = IsLink(&s) ? 5 : 0;' in m      # START is the menu's own button (a link row)
     assert 'char gLinkFn[48] = "_C_BackFromOptionSection";' in m and 'if (id == kSoundList && now - gAcceptAt < 0.4) InterlockedExchange(&gLinkHit, 1);' in m and 'if (now - gPageAt < 1.0) gAcceptAt = 0;' in m and 'return s == &gStartRow && gStartLink && gSound;' in m   # pressed: accept, then the list closing
+    assert 'else if (id == kSoundList) gListAt = now;' in m and 'gRebuildAt = Now();' in m and 'if (gPage && !gRebuild && (at - gRebuildAt > 1.0 || gRebuildAt - at > 0.5))' in m   # a click or the pad closes the list without the accept sound: that close is a press too, not our own Rebuild
+    assert 'ArgsReadable(fmt, a)' in e   # engine prints whose %s is no string are dropped, not formatted into an access violation
     assert 'Labels("Start", "Mission Setup");' in m and m.count('Labels(nullptr, nullptr)') >= 6          # the lent texts are given back
     assert 'gStill = 0;' in m                                                               # a page opened again is polled again
     assert 'if (!OpenPage() && !ShowStep()) Go();' in m                                                     # the question box stays as the way out

@@ -2,6 +2,7 @@
 #include "eng.h"
 #include <cstdio>
 #include <cstdarg>
+#include <cstring>
 #include <map>
 #include <cmath>
 namespace mod { void MenuEarly(); }
@@ -105,8 +106,24 @@ bool Patch(void* at, const void* bytes, size_t n) {
     memcpy(at, bytes, n); VirtualProtect(at, n, old, &old); FlushInstructionCache(GetCurrentProcess(), at, n); return true;
 }
 static PrintFn gPrint, gConPrint; static thread_local bool tInPrint;
+// The retail callers of the empty Printf pass whatever their registers hold (see below): a %s whose argument is no
+// readable string made vsnprintf fault on every such line. Each argument slot of the x64 va_list is 8 bytes.
+static bool ArgsReadable(const char* f, va_list a) {
+    const uintptr_t* slot = reinterpret_cast<const uintptr_t*>(a); int i = 0;
+    for (; *f; ++f) {
+        if (*f != '%' || *++f == '%') { if (!*f) break; continue; }
+        while (*f && strchr("-+ #0", *f)) ++f;
+        if (*f == '*') { ++i; ++f; } else while (*f >= '0' && *f <= '9') ++f;
+        if (*f == '.') { ++f; if (*f == '*') { ++i; ++f; } else while (*f >= '0' && *f <= '9') ++f; }
+        while (*f && strchr("hlLjztwqI0123456789", *f)) ++f;
+        if (!*f || i > 31) return false;
+        if ((*f == 's' || *f == 'S' || *f == 'Z') && !Readable(reinterpret_cast<const void*>(slot[i]), 1)) return false;
+        ++i;
+    }
+    return true;
+}
 static void OnPrintf(const char* fmt, va_list a) {
-    PrintFn fn = gPrint, con = gConPrint; if ((!fn && !con) || tInPrint || !fmt) return;
+    PrintFn fn = gPrint, con = gConPrint; if ((!fn && !con) || tInPrint || !fmt || !Readable(fmt, 1) || !ArgsReadable(fmt, a)) return;
     tInPrint = true; char b[2048];
     __try { vsnprintf(b, sizeof b, fmt, a); b[sizeof b - 1] = 0; if (fn) fn(b); if (con) con(b); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     tInPrint = false;

@@ -25,12 +25,12 @@ int gStartLink = 1, gTitleMode = 1; bool gNoPage;   // test run (console: setupp
 // its sound events through the game: "accept" for Enter on any row, and "list shown or closed" right after it only
 // when the button closed the list. (A changed Play As shows the list again too, after the sound of a changed row; and
 // the box that led to the page posts its own accept as the page comes up, so the first second is not listened to.)
-static unsigned gCaptionId; static volatile long gLinkHit; static double gPageAt, gAcceptAt;
+static unsigned gCaptionId; static volatile long gLinkHit; static double gPageAt, gAcceptAt, gListAt, gRebuildAt;
 static const int kSoundAccept = -287457199, kSoundList = 1045562404;
 static void (*gSound)(void*, int);
 static void MySound(void* file, int id) {
     if (gPage && gStartLink) { double now = Now(); if (!TestDir().empty()) Log("page sound %d", id);
-        if (now - gPageAt < 1.0) gAcceptAt = 0; else if (id == kSoundAccept) gAcceptAt = now; else { if (id == kSoundList && now - gAcceptAt < 0.4) InterlockedExchange(&gLinkHit, 1); gAcceptAt = 0; } }
+        if (now - gPageAt < 1.0) gAcceptAt = 0; else if (id == kSoundAccept) gAcceptAt = now; else { if (id == kSoundList && now - gAcceptAt < 0.4) InterlockedExchange(&gLinkHit, 1); else if (id == kSoundList) gListAt = now; gAcceptAt = 0; } }
     gSound(file, id);
 }
 char gLinkFn[48] = "_C_BackFromOptionSection";   // test run (console: linkfn)
@@ -45,6 +45,7 @@ static int MyBind(void* a, const char* name, void* handler, void* ctx, void* fil
 }
 static bool IsLink(const Setting* s) { return s == &gStartRow && gStartLink && gSound; }   // no button where its press could not be heard: the two-value row of before
 static void PageStart(); static bool gPageDue, gHomeDue; static bool OpenPage(); static bool MenuShowHome();
+static bool Title(uint8_t* decl, unsigned& id); static uint8_t* gPageDecl; static unsigned gPageTitle;   // the page's title, put on the list again by Rebuild
 static bool gFresh; static void* gFileVt; static bool gHidden[64]; static int gCounted; static std::vector<int> gIds;   // gIds: the setting ids the sandbox rows take
 static void *gFile, *gArg3; static int gNative, gNativeShown, gFillCalls, gRowsShown, gFirstRow = -1;
 enum { kSettingLabel = 0x38, kSettingCategory = 0x8c, kSettingWidget = 0x90, kWidgetValue = 8, kWidgetNames = 0x70, kRowsIter = 0x2a8, kRowsIndex = 0x2c8, kIds = 50 };   // kIds: the section keeps one Flash object per setting id; the sandbox rows take the ids after the game's own
@@ -103,7 +104,9 @@ static Setting* gChanged; static int gMoveDown; static double gMoveAt;   // afte
 int gRebuildMode = 7;   // test run: which of the calls are made (console: optmode)
 static void Rebuild(void* s) {
     void* file = At<void*>(s, 0x70); uintptr_t* vt = At<uintptr_t*>(s, 0); if (!file || !Readable(file, 8) || At<void*>(file, 0) != gFileVt) return;
+    gRebuildAt = Now(); unsigned title = gPageTitle; bool titled = gPage && gPageDecl && title && gTitleMode && Title(gPageDecl, title);
     GameScope scope; if (gRebuildMode & 4) reinterpret_cast<void (*)(void*, int)>(vt[11])(s, 0); if (gRebuildMode & 1) reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file); if (gRebuildMode & 2) reinterpret_cast<void (*)(void*)>(vt[6])(s);
+    if (titled) Title(gPageDecl, title);
     gMoveDown = 0; for (int i = 0; i < N(); ++i) if (gShown[i] == gChanged) gMoveDown = gFirstRow + i; gMoveAt = Now() + 0.25; if (!TestDir().empty()) Log("rows shown again: %d sandbox rows from row %d, %d shown, selection %d down", N(), gFirstRow, gRowsShown, gMoveDown);
 }   // gArmed: the rows were on the screen at the last tick too
 static uintptr_t gPollRet; static bool gPolling, gPollDirty; static int gPollK;
@@ -286,6 +289,9 @@ void MenuTick() {
     if (gHomeDue) { gHomeDue = false; Log(MenuShowHome() ? "setup page: back at the main menu" : "setup page: the main menu could not be shown"); }
     if (long long c = InterlockedExchange64(&gCalled, 0)) Log("movie calls %s", gBound[c - 1]);
     if (InterlockedExchange(&gLinkHit, 0) && gPage) PageStart();
+    // A click or the pad's accept on the button closes the list without the accept sound: a list that closed while the page
+    // stands and Back (MyOptBack) did not run is a press too. Our own Rebuild shows the list again with the same sound.
+    if (gListAt && Now() - gListAt > 0.3) { double at = gListAt; gListAt = 0; if (gPage && !gRebuild && (at - gRebuildAt > 1.0 || gRebuildAt - at > 0.5)) { Log("setup page: the list was closed by the button"); PageStart(); } else if (!TestDir().empty()) Log("page: list sound of a rebuild or of Back"); }
     if (gPageDue) { gPageDue = false; if (!OpenPage() && !ShowStep()) Go(); return; }   // the page; without it (another build of the game) the question box
     if (gStep < 0) { Labels(nullptr, nullptr); return; } long a = InterlockedExchange(&gAnswer, -1); if (a < 0) return;
     if (gStep == 0) { if (a == kYes) { Go(); return; } gStep = 1; }
@@ -340,8 +346,8 @@ static bool OpenPage() {
     // Texts are ids of the game's string table: two of its entries (Yes and No, not on the screen with the page) lend theirs.
     const char **yes = LabelText("ui_common_yes"), **no = LabelText("ui_common_no"); unsigned id = no ? At<unsigned>(no, -0x30) : 0; gCaptionId = yes ? At<unsigned>(yes, -0x30) : 0;
     Labels("Start", "Mission Setup");
-    bool titled = id && decl && Readable(decl, 0x70) && gTitleMode && Title(decl, id);
-    gPage = true; gPageAt = Now(); gAcceptAt = 0; InterlockedExchange(&gLinkHit, 0); bool ok = MenuOpenGameplay(3); if (titled) Title(decl, id);
+    bool titled = id && decl && Readable(decl, 0x70) && gTitleMode; gPageDecl = titled ? decl : nullptr; gPageTitle = id; if (titled) titled = Title(decl, id);
+    gPage = true; gPageAt = Now(); gAcceptAt = gListAt = 0; InterlockedExchange(&gLinkHit, 0); bool ok = MenuOpenGameplay(3); if (titled) Title(decl, id);
     if (!TestDir().empty()) Log("page title %s, button text id %08x", titled ? "set" : "not set", gCaptionId);
     if (!ok) { gPage = false; Labels(nullptr, nullptr); return false; }
     if (!TestDir().empty()) Log("page state: section %p, first row %d, list vt %p, armed %d", gSection, gFirstRow, gFileVt, gArmed);
