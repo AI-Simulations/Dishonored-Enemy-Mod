@@ -146,4 +146,11 @@ class D1Mod(unittest.TestCase):
         self.assertIn("else { *dmg = 0; if (std::find(B.spare.begin(), B.spare.end(), pawn) == B.spare.end()) B.spare.push_back(pawn); }", s, "low chaos: his killing blows knock out")
         self.assertIn('"DisDamageType_Assassination"', s); self.assertIn("Lethal() && Pw(kCSwarm, -1)", s); self.assertIn("Lethal() && Pw(-1, kDSummon)", s)
 
+    def test_mission_opening_runs_fast_and_is_waited_for(self):
+        s = src("sandbox.cpp"); c = src("cheats.cpp"); t = s[s.index("void SandboxTick(float) {"):]
+        self.assertLess(t.index("!OpeningTick(p)"), t.index("if (!gSet[kRole].value)"), "in every Play As, before the sandbox's own phases")
+        self.assertIn("InterpRate(p, 8)", s, "the Matinee that carries the player (Samuel's boat) plays faster")
+        self.assertIn("if (O.fast) InterpRate(p, 0); O.open = false;", s, "and gets its own rate back once the player has control")
+        self.assertIn('ue::Set(i, "PlayRate", rate)', s); self.assertIn("a == base || a == p || a == pc", s, "only the Matinees that move the player, his boat or his camera")
+
 if __name__ == "__main__": unittest.main()

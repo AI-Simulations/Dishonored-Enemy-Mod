@@ -25,9 +25,21 @@ void Log(const char* fmt, ...) {
     LeaveCriticalSection(&gLogLock);
 }
 std::string TestDir() { return gTest; }
+// VirtualQuery is a system call, and the mod checks a pointer before most reads: one look through the entity table made
+// tens of thousands of them and stalled the game for a large part of a second, again and again. A region found
+// readable is therefore remembered until the game's next frame, and at most 50 ms (loading screens run no frames),
+// per thread, by its 64 KB granules.
+bool gFastRead = true;   // test runs: "perf slow" measures without the memory of readable regions
 bool Readable(const void* p, size_t n) {
+    struct Known { uintptr_t from, to; long frame; ULONGLONG tick; }; thread_local Known known[512];
+    uintptr_t a = reinterpret_cast<uintptr_t>(p), z = a + n; long frame = gFrames; ULONGLONG tick = GetTickCount64(); if (z < a) return false;
+    Known& k = known[(a >> 16) & 511]; if (gFastRead && k.frame == frame && tick - k.tick < 50 && a >= k.from && z <= k.to) return true;
     MEMORY_BASIC_INFORMATION m; const char* c = static_cast<const char*>(p); const char* e = c + n;
-    while (c < e) { if (!VirtualQuery(c, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(m.Protect & 0xff)) return false; c = static_cast<const char*>(m.BaseAddress) + m.RegionSize; }
+    while (c < e) {
+        if (!VirtualQuery(c, &m, sizeof m) || m.State != MEM_COMMIT || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(m.Protect & 0xff)) return false;
+        uintptr_t from = reinterpret_cast<uintptr_t>(m.BaseAddress), to = from + m.RegionSize; if (a >= from && a < to) k = {from, to, frame, tick};
+        c = reinterpret_cast<const char*>(to);
+    }
     return true;
 }
 bool Identify() {

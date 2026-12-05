@@ -510,8 +510,38 @@ bool SandboxDeath(UObject*) {
     if (!gSet[kRole].value || S.phase != kPlaying || S.lives == 0) return false;
     Die(); return true;
 }
+// A mission's opening: Samuel's boat ride, an intro cinematic, a lift. The player is carried or in a cinematic and has
+// no control; the game cannot skip these, so the Matinee carrying him plays at eight times its rate until he stands
+// on his own feet for two seconds (WorldInfo.TimeDilation cannot be used: the game sets it back to 1 every tick). In every Play As, the protagonist too. The sandbox starts only after it.
+static struct { UObject* pawn; double since, freeAt, logAt, interpAt; bool open, fast; } O;
+// The Matinees that carry the player (Samuel's boat, a lift, an intro camera) play at `rate`; 0 gives their own rate back.
+static void InterpRate(UObject* p, float rate) {
+    static std::vector<std::pair<UObject*, float>> sped;
+    if (rate <= 0) { for (auto& s : sped) if (ue::Alive(s.first)) ue::Set(s.first, "PlayRate", s.second); sped.clear(); return; }
+    UObject* base = ue::Get<UObject*>(p, "Base"); UObject* pc = Controller();
+    for (UObject* i : ue::All(ue::Cls("SeqAct_Interp"))) {
+        if (!ue::Bool(i, "bIsPlaying")) continue;
+        bool mine = false; auto gi = ue::Get<TArray<UObject*>>(i, "GroupInst");
+        for (int k = 0; k < gi.count && !mine; ++k) { UObject* a = gi.data[k] ? ue::Get<UObject*>(gi.data[k], "GroupActor") : nullptr; mine = a && (a == base || a == p || a == pc); }
+        if (!mine) continue;
+        bool known = false; for (auto& s : sped) known = known || s.first == i;
+        if (!known) { sped.push_back({i, ue::Get<float>(i, "PlayRate")}); ue::Set(i, "PlayRate", rate); Log("opening: %s plays %g times faster", ue::Full(i).c_str(), rate); }
+    }
+}
+static bool OpeningTick(UObject* p) {
+    if (p != O.pawn) { if (O.fast) InterpRate(p, 0); O = {}; O.pawn = p; O.open = true; O.since = Now(); }
+    if (!O.open) return true;
+    bool cine = ue::Bool(Controller(), "bCinematicMode"), carried = cine || !Free(p);
+    if (test::On() && Now() > O.logAt) { O.logAt = Now() + 2; UObject* b = ue::Get<UObject*>(p, "Base"); UObject* w = ue::Get<UObject*>(Controller(), "WorldInfo"); Log("opening: cinematic %d, base %s moving %.0f, physics %d, time dilation %.1f, game %.1f s real %.1f s", cine, b ? ue::Full(b).c_str() : "-", b ? Len(b->at<Vec>(0x1b4)) : 0.f, p->at<uint8_t>(0x104), w ? ue::Get<float>(w, "TimeDilation") : 0.f, w ? ue::Get<float>(w, "TimeSeconds") : 0.f, w ? ue::Get<float>(w, "RealTimeSeconds") : 0.f); }
+    if (carried && Now() > O.since + 300) { if (O.fast) InterpRate(p, 0); O.open = false; Log("opening: still carried after 5 minutes, left alone"); return true; }
+    if (carried) { O.freeAt = 0; if (!O.fast) { O.fast = true; Log("opening: the player is carried (%s)", cine ? "cinematic" : "boat or lift"); } if (Now() > O.interpAt) { O.interpAt = Now() + 0.5; InterpRate(p, 8); } return false; }
+    if (!O.freeAt) O.freeAt = Now();
+    if (Now() < O.freeAt + 2) return false;
+    if (O.fast) InterpRate(p, 0); O.open = false; Vec at = p->at<Vec>(0xc4); Log("opening: the player has control %.1f s after the map, at %.0f %.0f %.0f", Now() - O.since, at.x, at.y, at.z); return true;
+}
 void SandboxTick(float) {
     UObject* p = Player();
+    if (p && !OpeningTick(p)) return;
     if (!gSet[kRole].value) { if (S.phase != kIdle) { SandboxRestart(); } return; }
     if (S.phase == kPlaying) ChaosTick();
     if (p != S.pawn) { if (p != S.pawn && S.pawn) SandboxRestart(); S.pawn = p; if (S.phase == kIdle) { S.phase = kWaiting; S.at = Now() + 2; S.lives = Respawns(); S.start = p->at<Vec>(0xc4); } }

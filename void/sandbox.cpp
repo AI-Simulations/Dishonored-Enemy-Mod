@@ -441,8 +441,25 @@ static void ManaRule(void* p) {
     void* m = Component(p, "arkCpntMana"); if (!m) return; float& mana = At<float>(m, Off(arkCpntMana_m_mana)); static float most; if (mana > most) most = mana;
     if (none) mana = 0; else if (most > 0 && !gSet[kMana].value) mana = most;
 }
+// The player has the game in hand: the in-game screen is on top (no cinematic, conversation, menu or loading screen)
+// and no scripted sequence of the player's own runs (arkPlayerCinematicController idle).
+static bool InHand(void* p) { std::string s = GameStates(); size_t a = s.find_last_of(' '); return (a == std::string::npos ? s : s.substr(a + 1)) == "InGame" && CinematicState(p) == 0; }
+// A mission's opening: its cinematics are skipped the game's own way, as holding the skip key does, until the player
+// has had the game in hand for two seconds (in every Play As, the protagonist too). Then the sandbox may start.
+static struct { void* player; double since, handAt; bool open; int skips; } O;
+bool gOpeningOff;   // test runs: the sandbox as before, without waiting for the player's control
+static bool OpeningTick(void* p) {
+    if (p != O.player) { O = {}; O.player = p; O.open = !gOpeningOff; O.since = Now(); }
+    if (!O.open) return true;
+    if (SkipCinematic()) { ++O.skips; Log("opening: cinematic skipped (%.1f s after the map)", Now() - O.since); }
+    if (!InHand(p)) { O.handAt = 0; return false; }
+    if (!O.handAt) O.handAt = Now();
+    if (Now() < O.handAt + 2) return false;
+    O.open = false; Vec3 at = Origin(p); Log("opening: the player has control %.1f s after the map (%d cinematics skipped) at %.1f %.1f %.1f", Now() - O.since, O.skips, at.x, at.y, at.z); return true;
+}
 void SandboxTick(float) {
     void* p = Player();
+    if (p && !OpeningTick(p)) { if (S.phase == kWaiting || S.phase == kIdle) return; }
     if (!p) { if (S.phase != kIdle) { ProEnd(); ProForget(); DoubleWithoutPower(false); S.phase = kIdle; S.player = nullptr; S.pro = 0; S.proHealth = nullptr; S.ownFaction = -1; } return; }
     if (!gSet[kRole].value) { if (S.phase != kIdle) SandboxRestart(); return; }
     if (p != S.player) { if (S.player) SandboxRestart(); DecideChaos(); S.player = p; S.phase = kWaiting; S.at = Now() + 3; S.lives = Respawns(); S.ownFaction = -1; }
@@ -460,11 +477,10 @@ void SandboxTick(float) {
     case kPlaying: {
         if (InterlockedExchange(&S.lethal, 0)) { Die(); break; }
         ChaosTick(p); SpareTick();
-        Sides(p);
-        Bodies(false);
+        { double t = Now(); Sides(p); Took(6, t); t = Now(); Bodies(false); Took(7, t); }
         ManaRule(p);
-        { static double next; if (Now() > next) { next = Now() + 0.5; ProTick(SandboxProtagonist(), S.proFaction); } }
-        Brain();
+        { static double next; if (Now() > next) { next = Now() + 0.5; double t = Now(); ProTick(SandboxProtagonist(), S.proFaction); Took(9, t); } }
+        { double t = Now(); Brain(); Took(8, t); }
         if (S.host) {   // inside a soldier: out again behind him when the time is up or he falls
             void* h = Resolve(S.host); bool alive = h && Health(h) > 0; if (alive) S.hostAt = Origin(h);
             if (alive && Now() < S.hostUntil) break;

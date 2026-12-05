@@ -16,6 +16,8 @@ void RowChanged(Setting* s);        // a row was changed on a screen
 void Init();                       // called once from DllMain after the exe has been recognised
 void LoadSettings(); void SaveSettings();
 double Now();                      // seconds of real time
+std::string PerfText();
+void Took(int part, double from);   // adds the time since from to a part of PerfText            // frame time of the game and of the mod's parts since the last call
 const char* ProtagonistName();     // "Emily", "Corvo" or "Billie"
 // console.cpp
 void Print(const char* fmt, ...);  // a line in the game's console

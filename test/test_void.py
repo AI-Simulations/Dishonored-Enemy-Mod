@@ -288,6 +288,22 @@ def test_play_as_changes_the_list_in_place():   # no close and reopen of the scr
     assert '"settingsSorted"' in m and '"settingsTabs"' in m and 'Iggy<int>("IggySetRef", &list, uintptr_t(0), "data", rows)' in m and '"initSelectedIndex", select' in m and '"enabled", 1' in m and 'FindScreen(f, &child' in m   # the pause menu has the screen deeper than the root's children
     assert r.index('inPlace = InPlace(') < r.index('vt[11]') and 'if (inPlace != 0) {' in r   # leaving and showing the section again only where the in-place change failed
     for n in ('IggyName', 'IggyNameRef', 'IggyArrayRef', 'IggyPathOfRef', 'IggyRefOfPath', 'IggyRefOfValue', 'IggyRefFree', 'IggyCall', 'IggySetBool', 'IggySetS32', 'IggySetRef', 'IggyGetS32'): assert '{"%s", 0x' % n in e, n
+def test_readable_remembers_regions_for_a_frame():   # VirtualQuery per pointer check stalled the game for most of a second at every scan
+    p = read('void/proxy.cpp'); f = p[p.index('bool Readable('):]; f = f[:f.index('\n}\n')]
+    assert 'thread_local Known known[512]' in f and 'gFastRead && k.frame == frame && tick - k.tick < 50' in f and 'k = {from, to, frame, tick}' in f
+    assert 'const std::string& Rtti(const void* obj)' in read('void/eng.h') and 'static const std::string none;' in read('void/engine.cpp')
+    e = read('void/engine.cpp'); c = e[e.index('void* Component(void* e, const char* cls, bool exact) {'):]; c = c[:c.index('\n}\n')]; assert 'Components(' not in c
+    r = read('void/pro.cpp'); assert 'if (Len(Origin(e) - at) > 2.5f || !*EntName(e) || !Component(e, "arkCpntOpenable")) continue;' in r and 'ByName(name, names)' in r
+def test_mission_opening_is_skipped_and_waited_for():
+    e = read('void/engine.cpp'); s = read('void/sandbox.cpp')
+    assert '{"SkipConfirmed", 0x8d7160, 0x9591b0, "4883ec488089c009000008"}' in e and 'if (!(flags & 4) || (flags & 0x18)) return false;' in e and 'Rtti(st) != "arkGameLogicStateCinematic"' in e
+    assert 'return (a == std::string::npos ? s : s.substr(a + 1)) == "InGame" && CinematicState(p) == 0;' in s
+    t = s[s.index('void SandboxTick(float) {'):]; assert t.index('!OpeningTick(p)') < t.index('if (!gSet[kRole].value)')   # in every Play As, before the sandbox's own phases
+    assert 'if (Now() < O.handAt + 2) return false;' in s
+    for n in ('arkGameLogicManager_m_stateStack', 'arkPlayerCinematicController_m_state', 'arkCpntPlayerController_m_cinematicController'): assert re.search(r'X\(%s, 0x[0-9a-f]+, 0x[0-9a-f]+\)' % n, read('void/offsets.inc')), n
+def test_frame_time_is_measured_in_test_runs():
+    c = read('void/cheats.cpp'); names = c[c.index('nullptr, nullptr,'):c.index('const char* const* CheatNames()')]; assert '"perf"' in names and '"gstate"' in names
+    assert 'Took(5, t)' in read('void/main.cpp')
 def test_notes(): assert len(read('docs/void_notes.md')) > 2000
 if __name__ == '__main__':
     bad = 0

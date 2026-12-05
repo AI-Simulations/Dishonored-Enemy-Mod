@@ -13,12 +13,13 @@ bool Identify();                       // false: unknown exe, the mod stays off
 inline uintptr_t Rva(uintptr_t r) { return gBase + r; }
 template <class T> inline T& At(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<char*>(p) + off); }
 bool Readable(const void* p, size_t n);
+extern bool gFastRead;                 // Readable remembers readable regions for a frame (test runs can switch it off)
 HWND Window();
 // Runs fn on the thread that owns the game window (the engine's main thread) and waits for it.
 uintptr_t OnMain(uintptr_t (*fn)(void*), void* arg);
 std::string TestDir();                 // empty outside test runs
 // --- engine.cpp ---
-std::string Rtti(const void* obj);     // class name of a C++ object of the game, "" when it is none
+const std::string& Rtti(const void* obj);   // class name of a C++ object of the game, "" when it is none
 bool Patch(void* at, const void* bytes, size_t n);
 bool EngineInit();                     // resolves and verifies addresses; false: leave the game alone
 void Exec(const char* text);           // runs console text now (main thread only)
@@ -60,6 +61,9 @@ int Relationship(void* from, void* to, bool game);   // how from sees to (0 frie
 extern void* volatile gFriendOfAll;   // No Target: every other entity sees this one (the player) as a friend; null: the game's own answer
 extern float (*gHealthFilter)(void* healthComponent, float newHealth);   // sees every health change; returns the health to set (any thread)
 void* Player();                        // the human's entity, null in menus
+std::string GameStates();              // the game's screen states (arkGameLogicManager stack), bottom first: "InGame Cinematic", "" when unknown
+bool SkipCinematic();                  // gives the game's own "skip" to the cinematic on screen when it can be skipped now; true when it did
+int CinematicState(void* player);      // the player's arkPlayerCinematicController state (0: none), -1 when unknown
 bool DoubleWithoutPower(bool on);      // Dishonored 2: lets the power's double live as a character of the sandbox; false when it cannot
 std::vector<void*> Entities();
 const char* EntName(void* ent);        // "" when unknown

@@ -80,6 +80,7 @@ static const SymDef kSyms[] = {
     {"NavRemove", 0x70efa0, 0x77de10, "48895c24084889742410574883ec208b42044533c9488bd9"},   // arkCpntNavigation: remove a request ({2, handle})
     {"SleepHealth", 0x855c60, 0x8d2e10, "40534883ec20488b4110488bd9f680"},        // arkCpntHealthEvolved: from now on damage empties the "asleep" health, and at none he sleeps instead of dying
     {"DoubleTargets", 0x57e980, 0, "4c894424184889542410"},                        // arkCpntDeadlyShadow: its target search (called by its think and by its idle state)
+    {"SkipConfirmed", 0x8d7160, 0x9591b0, "4883ec488089c009000008"},                 // arkGameLogicStateCinematic's "OnSkipCinematicConfirmed" (this): what holding the skip key ends in (fade out, then the scene is skipped)
     {"HudShow", 0x435ca0, 0x47c0e0, "48895c241048897c241855488d6c24a94881ecc0", "488bc448895810488970184889782055488d68a1"},
     {"HudHide", 0x435ca0, 0x47c2b0, "48895c241048897c241855488d6c24a94881ecc0", "4c8bdc534881ec80000000"},
 };
@@ -97,8 +98,8 @@ static bool Match(uintptr_t at, const char* hex) {
     return true;
 }
 static std::string RttiOf(uintptr_t vt);
-std::string Rtti(const void* obj) {
-    if (!Readable(obj, 8)) return "";
+const std::string& Rtti(const void* obj) {   // a reference into the cache: the mod asks this tens of thousands of times a scan
+    static const std::string none; if (!Readable(obj, 8)) return none;
     uintptr_t vt = *static_cast<const uintptr_t*>(obj);
     thread_local std::map<uintptr_t, std::string> cache; auto i = cache.find(vt);
     if (i == cache.end()) i = cache.emplace(vt, RttiOf(vt)).first;
@@ -278,6 +279,26 @@ bool DoubleWithoutPower(bool on) {
     return patched;
 }
 void* Player() { void* g = GameLocal(); if (!g) return nullptr; void* p = At<void*>(g, Off(idGameLocal_m_managedObjectContainer)); return IsEntity(p) ? p : nullptr; }
+std::string GameStates() {
+    void* g = GameLocal(); if (!g || Off(arkGameLogicManager_m_stateStack) < 0) return ""; char* m = &At<char>(g, Off(idGameLocal_m_gameLogic));
+    List& l = At<List>(m, Off(arkGameLogicManager_m_stateStack)); int n = l.Num(); if (n <= 0 || n > 17 || !Readable(l.data, n * 4)) return "";
+    std::string s; for (int i = 0; i < n; ++i) { int id = l.at<int>(i); std::string r = id >= 0 && id < 17 ? Rtti(At<void*>(m, Off(arkGameLogicManager_m_states) + id * 8)) : ""; if (!r.compare(0, 17, "arkGameLogicState")) r.erase(0, 17); s += (i ? " " : "") + (r.empty() ? std::to_string(id) : r); }
+    return s;
+}
+// The top screen state when it is a cinematic the player may skip now (its flags byte +0x9c0 in both games: bit 2 the
+// skip prompt is allowed, bits 3 and 4 a skip is under way): the game's own skip confirmation is given.
+bool SkipCinematic() {
+    void* g = GameLocal(); uintptr_t f = Sym("SkipConfirmed"); if (!g || !f || Off(arkGameLogicManager_m_stateStack) < 0) return false; char* m = &At<char>(g, Off(idGameLocal_m_gameLogic));
+    List& l = At<List>(m, Off(arkGameLogicManager_m_stateStack)); int n = l.Num(); if (n <= 0 || n > 17 || !Readable(l.data, n * 4)) return false;
+    int id = l.at<int>(n - 1); void* st = id >= 0 && id < 17 ? At<void*>(m, Off(arkGameLogicManager_m_states) + id * 8) : nullptr;
+    if (!st || Rtti(st) != "arkGameLogicStateCinematic" || !Readable(st, 0x9d0)) return false;
+    uint8_t flags = At<uint8_t>(st, 0x9c0); if (!(flags & 4) || (flags & 0x18)) return false;
+    GameScope s; reinterpret_cast<void (*)(void*)>(f)(st); return true;
+}
+int CinematicState(void* p) {
+    void* c = p ? Component(p, "arkCpntPlayerController") : nullptr; if (!c || Off(arkPlayerCinematicController_m_state) < 0) return -1;
+    return At<int>(c, Off(arkCpntPlayerController_m_cinematicController) + Off(arkPlayerCinematicController_m_state));
+}
 std::vector<void*> Entities() {
     std::vector<void*> r; void* g = GameLocal(); if (!g) return r;
     void** slot = &At<void*>(g, Off(idGameLocal_m_managedObjectContainer));
@@ -292,8 +313,9 @@ std::vector<void*> Components(void* e) {
     for (int i = 0; i < n; ++i) if (void* c = l.at<void*>(i)) r.push_back(c);
     return r;
 }
-void* Component(void* e, const char* cls, bool exact) {
-    for (void* c : Components(e)) { std::string n = Rtti(c); if (exact ? n == cls : n.find(cls) != std::string::npos) return c; }
+void* Component(void* e, const char* cls, bool exact) {   // asked for every entity of a level by some scans: no copies
+    List& l = At<List>(e, Off(idEntity_m_components)); int n = l.Num(); if (n <= 0 || n > 400 || !Readable(l.data, n * 8)) return nullptr;
+    for (int i = 0; i < n; ++i) if (void* c = l.at<void*>(i)) { const std::string& r = Rtti(c); if (exact ? r == cls : r.find(cls) != std::string::npos) return c; }
     return nullptr;
 }
 // --- health: one function sets it for every component, player and characters alike ---

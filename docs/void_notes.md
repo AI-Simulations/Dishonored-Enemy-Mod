@@ -610,3 +610,27 @@ and the runaway position is diagnosed.
   "Apply settings?" box still comes after a game row was changed. Left over, pause menu only: for one frame the
   highlight is on the first row before it lands on Play As, and the Killcam stepper can stay drawn mid-slide until the
   list is opened again (its value is not changed: no Apply box, Normal when reopened).
+
+## 2026-12-04: mission start and the frame time
+
+- **Why missions ran at 1-2 frames a second.** `Readable` called VirtualQuery for every pointer check. A look through the
+  entity table (Npcs every 0.5 s, doors, devices, loot, markers, objective targets by name) made tens of thousands of
+  them; in the 4-5 GB Dishonored 2 process each costs microseconds, so one scan took 0.5-1.3 s. Once a frame took that
+  long, every 0.5 s throttle fired in every frame. Measured in eotw_p with the sandbox playing (test command `perf`,
+  mean/worst per frame): VirtualQuery every time (`perf slow`): frame 45-214 / 512-1352 ms, sandbox 37-237 / 534-1342 ms;
+  with readable regions remembered per thread for the frame (at most 50 ms): frame 7-10 / 24-90 ms, sandbox 0.5-1 /
+  16-60 ms. `Rtti` returns a reference into its cache and `Component` walks the list in place (no string or vector
+  copies); doors are checked by distance before their components; objective targets are found through one name map
+  per pass.
+- **Screen states.** idGameLocal.m_gameLogic (arkGameLogicManager): m_states[17] at +0x18, m_stateStack (idList of ids)
+  at +0x528, top last. Seen: "MapTransition" while loading, "InGame Cinematic" during an opening, "InGame" when playing,
+  "InGame Cinematic CharacterChoice" for Emily or Corvo in mission 1. arkPlayerCinematicController
+  (arkCpntPlayerController +0x1d0 [DOTO +0x1d8]) m_state +0x54 [+0x5c]: 2 during the map transition, 3 in a cinematic,
+  0 in play (`gstate`).
+- **Skipping a cinematic the game's way.** arkGameLogicStateCinematic registers the movie callback
+  "OnSkipCinematicConfirmed" (D2 exe+0x8d7160, DOTO exe+0x9591b0, same bytes): it starts the skip fade and the scene is
+  skipped. Its flags byte +0x9c0: bit 2 the skip prompt is allowed (cleared by "OnSkipCinematicDisabled", exe+0x8d7280),
+  bits 3/4 a skip under way. The mod calls it while a mission's opening lasts. eotw_p: the skiff ride to the docks is
+  skipped 4 s after the map, the player stands on the dock at -30.8 192.7 1.3 at 7.4 s, the sandbox starts 3 s later.
+  Before, the sandbox took over a guard 3 s after the map, in the middle of the ride, and spawned the protagonist on
+  the skiff in front of the camera.

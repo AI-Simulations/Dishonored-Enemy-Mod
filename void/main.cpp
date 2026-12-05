@@ -126,13 +126,22 @@ void LoadSettings() { char last[128] = ""; GetPrivateProfileStringA("Sandbox", "
     for (auto& s : gSet) { int v = GetPrivateProfileIntA("Sandbox", s.key, s.value, gIni.c_str()); if (v >= 0 && v < static_cast<int>(s.names.size())) s.value = v; } }
 void SaveSettings() { for (Setting* s : LoadoutRows(-1)) WritePrivateProfileStringA("Sandbox", s->key, std::to_string(s->value).c_str(), gIni.c_str()); for (auto& s : gSet) WritePrivateProfileStringA("Sandbox", s.key, std::to_string(s.value).c_str(), gIni.c_str()); for (auto& s : gPower) WritePrivateProfileStringA("Sandbox", s.key, std::to_string(s.value).c_str(), gIni.c_str()); }
 double Now() { static LARGE_INTEGER f, s; LARGE_INTEGER n; if (!f.QuadPart) { QueryPerformanceFrequency(&f); QueryPerformanceCounter(&s); } QueryPerformanceCounter(&n); return double(n.QuadPart - s.QuadPart) / f.QuadPart; }
+// Frame time: the time between two frames of the game, and the time each part of the mod took in it (worst and mean).
+static const char* const kPart[] = {"frame", "probe", "console+menu", "cheats", "spawns", "sandbox", "sides", "bodies", "brain", "pro"};
+static double gPartSum[10], gPartMost[10]; static int gPartFrames;
+void Took(int part, double from) { double t = Now() - from; gPartSum[part] += t; if (t > gPartMost[part]) gPartMost[part] = t; }
+std::string PerfText() {
+    std::string s = "perf " + std::to_string(gPartFrames) + " frames:"; char b[96];
+    for (int i = 0; i < 10; ++i) { sprintf_s(b, " %s %.2f/%.1f ms", kPart[i], gPartFrames ? gPartSum[i] * 1000 / gPartFrames : 0, gPartMost[i] * 1000); s += b; gPartSum[i] = gPartMost[i] = 0; }
+    gPartFrames = 0; return s;
+}
 static void Frame() {
     static bool init; static double last;
     if (!init) { init = true; LoadSettings(); ConsoleInit(); MenuInit(); }
-    double now = Now(); float dt = static_cast<float>(now - last); last = now; if (dt > 0.2f) dt = 0.2f;
-    probe::Tick(); { static double next; if (now > next) { next = now + 2; KeepLastMap(); } }
-    ConsoleTick(); MenuTick();
-    CheatTick(dt); SpawnTick(); SandboxTick(dt);
+    double now = Now(); float dt = static_cast<float>(now - last); if (last > 0 && now - last < 5) { ++gPartFrames; Took(0, last); } last = now; if (dt > 0.2f) dt = 0.2f;
+    probe::Tick(); { static double next; if (now > next) { next = now + 2; KeepLastMap(); } } Took(1, now);
+    double t = Now(); ConsoleTick(); MenuTick(); Took(2, t);
+    t = Now(); CheatTick(dt); Took(3, t); t = Now(); SpawnTick(); Took(4, t); t = Now(); SandboxTick(dt); Took(5, t);
 }
 void Init() {
     char p[MAX_PATH]; GetModuleFileNameA(nullptr, p, MAX_PATH); std::string s = p; gIni = s.substr(0, s.find_last_of('\\')) + "\\enemy_mode.ini";

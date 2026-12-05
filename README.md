@@ -24,6 +24,8 @@ When you play as a soldier you take over a living soldier's body of the chosen t
 
 The protagonist plays like a player. Unseen he is neutral to the soldiers: he walks up from behind and chokes them, fires sleep darts, blinks behind his target or up to a rooftop, and breaks away with Blink when he is spotted (Stealth style); Aggressive fights in the open. He spends mana on the powers switched on for him (Corvo: Blink, Dark Vision, Bend Time, Possession, Devouring Swarm, Windblast; Daud: Blink, Void Gaze, Summon Assassin, Pull, Bend Time), drinks elixirs, picks up runes, bone charms and elixirs, goes to the mission's objective markers, pulls the whale oil tank of a wall of light or arc pylon and is rewired past the ones in his way. In low chaos his killing blows knock out instead and he calls neither rats nor assassins. The mission's active objectives come first: he takes only the loot, soldiers and devices on his way there. Soldiers his rats eat count as his kills. A random chaos or ending path is rolled once per mission and shown in the start message; with Ending Path "As the campaign" the mod never changes the chaos score of a save.
 
+At a mission's start the scripted arrival (Samuel's boat ride, an intro cinematic, a lift) runs at eight times the speed until you stand on your own feet; only then does the sandbox begin (the soldier you take over, the protagonist, the start message). This holds in every Play As, the protagonist too.
+
 Settings are saved to `NativeMods\enemy_mode.ini`.
 
 ### Console
@@ -43,6 +45,8 @@ Commands:
 ## Dishonored 2 and Death of the Outsider (`dinput8.dll` in the game folder, 64-bit)
 
 The same settings appear at the end of the game's own **Options → Gameplay** tab, and as a setup step before New Game. The console keys, cheats and respawn rules are the same as in Dishonored 1. The hunting protagonist is Emily (Dishonored 2) or Billie (Death of the Outsider). In DOTO she wears her Dishonored 2 coat: the DOTO character models do not run an AI. Settings are saved to `enemy_mode.ini` next to the game exe.
+
+A mission's opening cinematic is skipped as holding the skip key does (in every Play As); a choice the game asks for, such as Emily or Corvo in the first mission, is left to you. The sandbox starts two seconds after you have control, and the protagonist enters where you got it (on the dock of Edge of the World, not on the skiff).
 
 ## Install
 

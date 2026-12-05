@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
+#include <map>
 namespace mod {
 using namespace eng;
 static const char* const kPowerNames[kPowerCount] = {"Far Reach", "Domino", "Doppelganger", "Mesmerize", "Shadow Walk", "Blink", "Possession", "Bend Time", "Windblast", "Devouring Swarm", "Displace", "Foresight", "Semblance"};
@@ -54,9 +55,10 @@ static void* InGame() {
 // The mission's own list of what is to be done: idGameLocal.m_gameflowManager keeps a node per objective and per task; a
 // task that is active (state 2: GAMEFLOW_NODESTATE_ACTIVE; 0 inactive, 1 pending, 3 complete) names the entities the game would mark for the player (m_targetsToMark). This is where
 // the objective markers of the HUD come from, and it is filled as soon as the mission runs (the marker pool is not).
-static void* ByName(const char* name) { for (void* e : Entities()) if (!strcmp(EntName(e), name)) return e; return nullptr; }
+// One look through the level's entities per call of Gameflow, not one per target name.
+static void* ByName(const char* name, std::map<std::string, void*>& names) { if (names.empty()) for (void* e : Entities()) names.emplace(EntName(e), e); auto i = names.find(name); return i == names.end() ? nullptr : i->second; }
 static std::vector<Goal> Gameflow(bool print) {
-    std::vector<Goal> r, next; void* g = GameLocal(); int base = Off(idGameLocal_m_gameflowManager); if (!g || base < 0 || Off(arkGameflowManager_m_notifierNodes) < 0 || Off(arkGameflowNodeTask_m_targetsToMark) < 0) return r;
+    std::vector<Goal> r, next; std::map<std::string, void*> names; void* g = GameLocal(); int base = Off(idGameLocal_m_gameflowManager); if (!g || base < 0 || Off(arkGameflowManager_m_notifierNodes) < 0 || Off(arkGameflowNodeTask_m_targetsToMark) < 0) return r;
     List& l = At<List>(g, base + Off(arkGameflowManager_m_notifierNodes)); int n = l.Num(); if (n <= 0 || n > 2000 || !Readable(l.data, n * 8)) return r;
     for (int i = 0; i < n; ++i) {
         void* node = l.at<void*>(i); if (!node || !Readable(node, 0x68)) continue; bool task = Rtti(node) == "arkGameflowNodeTask"; int state = At<int>(node, Off(arkGameflowNodeBase_m_state));
@@ -64,7 +66,7 @@ static std::vector<Goal> Gameflow(bool print) {
         if (!task) continue;
         List& t = At<List>(node, Off(arkGameflowNodeTask_m_targetsToMark)); int k = t.Num(); if (k <= 0 || k > 64 || !Readable(t.data, k * 0x30)) continue;
         for (int j = 0; j < k; ++j) {
-            const char* name = At<const char*>(static_cast<char*>(t.data) + j * 0x30, 8); if (!name || !Readable(name, 1) || !*name || (state != 2 && state != 1 && !print)) continue; void* e = ByName(name);
+            const char* name = At<const char*>(static_cast<char*>(t.data) + j * 0x30, 8); if (!name || !Readable(name, 1) || !*name || (state != 2 && state != 1 && !print)) continue; void* e = ByName(name, names);
             if (print) Print("   target %s%s", name, e ? "" : " (not in the level)");
             if (!e || (state != 2 && state != 1)) continue; Goal q; q.kind = At<uint8_t>(node, Off(arkGameflowNodeTask_m_optional)) ? kGoalSide : kGoalObjective; q.ent = q.key = IdOf(e); q.at = Origin(e); q.name = name; if (Len(q.at) > 0.01f) (state == 2 ? r : next).push_back(q);
         }
@@ -149,7 +151,7 @@ static void World(void* pro, int proFaction) {
     for (auto& d : gDevices) { void* e = Resolve(d.id); if (!e || d.rewired || Len(d.at - at) > 9 || gPro.rewireTools <= 0 || proFaction < 0 || FactionOf(e) < 0) continue;
         SetFaction(e, proFaction); d.rewired = true; --gPro.rewireTools; ++gPro.rewired; Note("rewires %s: it now strikes her enemies, %d tools left", DefName(e), gPro.rewireTools); Tell(pro, gPro.name + " rewires a device"); }
     // doors on her way: the game's own "trigger" opens one as a hand on the handle does
-    static double doorAt; if (Now() > doorAt) { doorAt = Now() + 1.5; for (void* e : Entities()) { if (!Component(e, "arkCpntOpenable") || Len(Origin(e) - at) > 2.5f || !*EntName(e)) continue; int id = IdOf(e); if (std::find(gPro.doors.begin(), gPro.doors.end(), id) != gPro.doors.end()) continue;
+    static double doorAt; if (Now() > doorAt) { doorAt = Now() + 1.5; for (void* e : Entities()) { if (Len(Origin(e) - at) > 2.5f || !*EntName(e) || !Component(e, "arkCpntOpenable")) continue; int id = IdOf(e); if (std::find(gPro.doors.begin(), gPro.doors.end(), id) != gPro.doors.end()) continue;
         gPro.doors.push_back(id); { GameScope s; std::string c = std::string("trigger ") + EntName(e); eng::Exec(c.c_str()); } ++gPro.opened; Note("opens the door %s", EntName(e)); } }
 }
 // --- the game's own fast move of the player's double: Far Reach for Emily's, Blink for Corvo's, with its animation,
