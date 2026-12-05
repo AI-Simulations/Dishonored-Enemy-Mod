@@ -175,7 +175,7 @@ def test_enemy_rows_only_when_playing_an_enemy():
     m = read('void/main.cpp'); r = m[m.index('std::vector<Setting*> Rows(bool all)'):]; r = r[:r.index('\n}\n')]
     assert 'r.push_back(&gPageSolo); if (gPageSolo.value == 0) add({kGod, kMana, kAmmo, kNoTarget, kConsole}); else mine(gPageSolo.value - 1); return r; }' in r      # no enemy mode rows for the protagonist
     assert 'int page = all ? -1 : gPower[kRowPage].value' in r                                                # pages: never more rows than setting ids
-    menu = read('void/menu.cpp'); assert 'if (IsRoleRow(&s) || IsPageRow(&s)) { gRebuild = true; gChanged = &s; }' in menu and 'vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file)' in menu
+    menu = read('void/menu.cpp'); assert 'if (IsRoleRow(&s) || IsPageRow(&s)) { gRebuild = true; gChanged = &s; gRebuildDue = Now() + 0.4; }' in menu and 'vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file)' in menu
 def test_play_as_lists_the_enemies_of_the_level():
     m, s = read('void/main.cpp'), read('void/sandbox.cpp')
     assert 'if (r == 0 || r == 7 || (live >> r & 1) || r == cur)' in m and 'r.push_back(RoleRow());' in m
@@ -287,7 +287,10 @@ def test_play_as_changes_the_list_in_place():   # no close and reopen of the scr
     m = read('void/menu.cpp'); e = read('void/engine.cpp'); r = m[m.index('static void Rebuild('):m.index('static uintptr_t gPollRet')]
     assert '"settingsSorted"' in m and '"settingsTabs"' in m and 'Iggy<int>("IggySetRef", &list, uintptr_t(0), "data", rows)' in m and '"initSelectedIndex", select' in m and '"enabled", 1' in m and 'FindScreen(f, &child' in m   # the pause menu has the screen deeper than the root's children
     assert r.index('inPlace = InPlace(') < r.index('vt[11]') and 'if (inPlace != 0) {' in r   # leaving and showing the section again only where the in-place change failed
-    for n in ('IggyName', 'IggyNameRef', 'IggyArrayRef', 'IggyPathOfRef', 'IggyRefOfPath', 'IggyRefOfValue', 'IggyRefFree', 'IggyCall', 'IggySetBool', 'IggySetS32', 'IggySetRef', 'IggyGetS32'): assert '{"%s", 0x' % n in e, n
+    for n in ('IggyName', 'IggyNameRef', 'IggyArrayRef', 'IggyPathOfRef', 'IggyRefOfPath', 'IggyRefOfValue', 'IggyRefFree', 'IggyCall', 'IggySetBool', 'IggySetS32', 'IggySetRef', 'IggyGetS32', 'IggyTick'): assert '{"%s", 0x' % n in e, n
+    p = m[m.index('static int InPlace2('):m.index('static int InPlace(void* s')]
+    assert p.index('RestRows(f, &cont') < p.index('"enabled", 1') < p.index('Iggy<void>("IggyTick", f)')   # rows at rest before the selection, the movie ticked before the frame is drawn (no first row lit for a frame)
+    assert 'gRebuildDue = Now() + 0.4' in m and 'Now() >= gRebuildDue' in m   # after the changed row's slide: a widget recycled mid-slide stayed frozen (Killcam)
 def test_readable_remembers_regions_for_a_frame():   # VirtualQuery per pointer check stalled the game for most of a second at every scan
     p = read('void/proxy.cpp'); f = p[p.index('bool Readable('):]; f = f[:f.index('\n}\n')]
     assert 'thread_local Known known[512]' in f and 'gFastRead && k.frame == frame && tick - k.tick < 50' in f and 'k = {from, to, frame, tick}' in f

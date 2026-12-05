@@ -607,9 +607,24 @@ and the runaway position is diagnosed.
   GetS32RS 0x11d5230 / 0x127eea0. Getters and calls answer 0 when done, the Set*RS functions true.
 - Checked in both games (main menu Gameplay, Mission Setup from Missions and New Game, the pause menu in a mission):
   rows change where they are, the title stays, the cursor ends on Play As, START still starts the mission, the
-  "Apply settings?" box still comes after a game row was changed. Left over, pause menu only: for one frame the
-  highlight is on the first row before it lands on Play As, and the Killcam stepper can stay drawn mid-slide until the
-  list is opened again (its value is not changed: no Apply box, Normal when reopened).
+  "Apply settings?" box still comes after a game row was changed.
+- Pause menu, first row lit for one frame (fixed 2026-12-05): the movie applies frame changes (gotoAndStop of the rows'
+  selection states) only at its next tick, while text changes show at once, and the mod's MenuTick runs after the
+  movie's tick and before the frame is drawn. So the first frame after the change had the new texts with the old states:
+  the pooled element that had been Play As (selected) now sat on row 0, lit. Fix: after the data is set every row
+  element gets state = state_UP twice (Up after Up is gotoAndStop(STATE_UP), no out animation), then the selection is
+  enabled, then IggyPlayerTickRS (D2 0x11d8320, DOTO 0x1282010, found by its "IggyPlayerTickRS" reentrancy string)
+  runs 15 times so the selected-in animation is done before the frame is drawn. One tick alone left the Play As row dark
+  for a frame while its selected-in animation began.
+- Killcam drawn mid-slide ("Normal ---- Frequent" in D2, "Off ---- Nor" in DOTO; fixed 2026-12-05): each stepper is a
+  little carousel (zone, container/_container with every value as a label, and dashed separators) that slides when its
+  value changes. The rows were shown again while the Play As carousel was still sliding, the pool gave that widget to
+  Killcam, and the slide stopped half way for good. The in-place change now waits 0.4 s after the value change
+  (gRebuildDue), when the slide is over. The carousel code is not in the main-menu SWF dumps (abc_2a2884/abc_c5e7c have
+  only the plain OptionStepper).
+- Proof frames (0/50/100/300/700 ms after the rows change): test/void_out/d2_pause_*ms.png, doto_pause_*ms.png;
+  DOTO New Game through Mission Setup with Play As changed to Grand Guard then Start: mission 1 loads
+  (doto_newgame_loaded.png).
 
 ## 2026-12-04: mission start and the frame time
 

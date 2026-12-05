@@ -72,6 +72,7 @@ static const SymDef kSyms[] = {
     {"IggySetBool", 0x11d5950, 0x127f5c0, "40534883ec30488d05????????33db45"},       // IggyValueSetBooleanRS(object path, 0, field, value)
     {"IggySetS32", 0x11d5a20, 0x127f690, "48895c240848896c2410488974241857"},        // IggyValueSetS32RS(object path, 0, field, value)
     {"IggySetRef", 0x11d5c00, 0x127f870, "48895c241048896c2418488974242057"},        // IggyValueSetValueRefRS(object path, 0, field, value ref)
+    {"IggyTick", 0x11d8320, 0x1282010, "48895c2408574883ec204533c0488bd94881c184350000"},   // IggyPlayerTickRS(player): one frame of the movie
     {"IggyGetS32", 0x11d5230, 0x127eea0, "40534883ec40488d442430498bd94533"},        // IggyValueGetS32RS(object path, 0, field, out): 0 when it has the field
     {"SetLod", 0x9fef40, 0, "48896c2418574883ec208b819c020000"},                    // idEntity: takes a level of detail (entity, the wanted level); the actual one is the lower of it and m_requestedMaxLODLevel. Its components stop and resume by it
     {"NavInit", 0x434820, 0x4593d0, "48895c2408574883ec308b0233ff0f29742420f30f107424608901"},   // arkNavigationRequestData(out, goal, speed, speed at the goal, tolerance)

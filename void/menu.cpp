@@ -126,6 +126,25 @@ static void* FindScreen(void* f, IggyPath* parent, uintptr_t at, int depth) {
     }
     return nullptr;
 }
+int gRebuildMode = 15;   // test run: which of the calls are made (console: optmode); 8: in place
+// The rows are shown again 0.4 s after the change: the value widget of the changed row slides to its new value, and a
+// widget given out again by the list's pool in the middle of that slide stayed frozen half way on another row.
+static double gRebuildDue;
+// Puts every row of the list at rest. The pool gives the old rows out again in other places, the one that was selected
+// still on its highlight; Up after Up jumps to the still frame.
+static int RestRows(void* f, IggyPath* parent, uintptr_t at, int depth) {
+    int n = 0, c = 0; if (Iggy<int>("IggyGetS32", parent, uintptr_t(0), "numChildren", &n) != 0) return 0;
+    for (int i = 0; i < n; ++i) {
+        IggyValue arg = {4, 0, static_cast<double>(i), 0}, res = {};
+        if (Iggy<int>("IggyCall", f, &res, parent, at, 1, &arg) != 0 || !res.raw) continue;
+        void* ref = Iggy<void*>("IggyRefOfValue", f, res.raw, 0); if (!ref) continue;
+        IggyPath child, up; Iggy<void>("IggyPathOfRef", &child, f, ref); Iggy<int>("IggyNameRef", &up, &child, "state_UP");
+        if (void* u = Iggy<void*>("IggyRefOfPath", &up, 0)) { Iggy<int>("IggySetRef", &child, uintptr_t(0), "state", u); Iggy<int>("IggySetRef", &child, uintptr_t(0), "state", u); Iggy<void>("IggyRefFree", f, u); ++c; }
+        else if (depth > 0) c += RestRows(f, &child, at, depth - 1);
+        Iggy<void>("IggyRefFree", f, ref);
+    }
+    return c;
+}
 static int InPlace2(void* f, int select) {
     IggyPath root = {f, nullptr, 0, nullptr, -1, 2}, data, section, sorted, tab0, tabs, screen, list, sel;
     void* ref = FindScreen(f, &root, Iggy<uintptr_t>("IggyName", f, "getChildAt", 10), 3); if (!ref) return -4;
@@ -133,12 +152,17 @@ static int InPlace2(void* f, int select) {
     Iggy<int>("IggyNameRef", &sorted, &section, "settingsSorted"); Iggy<void>("IggyArrayRef", &tab0, &sorted, 0);
     Iggy<int>("IggyNameRef", &tabs, &section, "settingsTabs"); if (void* t = Iggy<void*>("IggyRefOfPath", &tabs, 0)) Iggy<void>("IggyRefFree", f, t);   // read: maps the rows again
     Iggy<void>("IggyPathOfRef", &screen, f, ref); Iggy<int>("IggyNameRef", &list, &screen, "optionsList");
+    Iggy<int>("IggyNameRef", &sel, &list, "selection");
     void* rows = Iggy<void*>("IggyRefOfPath", &tab0, 0); int r = -3;
     if (rows) { r = Iggy<int>("IggySetRef", &list, uintptr_t(0), "data", rows) ? 0 : -3; Iggy<void>("IggyRefFree", f, rows); }
     // The data reset the selection (none, the first row to come, disabled); enabling the list selects initSelectedIndex
     // at once, where setting selectedIndex on the disabled list showed the first row for a frame.
-    Iggy<int>("IggyNameRef", &sel, &list, "selection"); Iggy<int>("IggySetS32", &sel, uintptr_t(0), "initSelectedIndex", select);
+    { IggyPath cont; Iggy<int>("IggyNameRef", &cont, &list, "container"); RestRows(f, &cont, Iggy<uintptr_t>("IggyName", f, "getChildAt", 10), 2); }
+    Iggy<int>("IggySetS32", &sel, uintptr_t(0), "initSelectedIndex", select);
     Iggy<int>("IggySetBool", &list, uintptr_t(0), "enabled", 1);
+    // The movie shows frame changes (the rows' states) only at its next tick, after this frame is drawn: the old states
+    // showed for a frame (the first row lit). The movie is ticked through the state animations before the frame is drawn.
+    for (int i = 0; i < 15; ++i) Iggy<void>("IggyTick", f);
     Iggy<void>("IggyRefFree", f, ref); return r;
 }
 static int InPlace(void* s, int select) {
@@ -146,7 +170,6 @@ static int InPlace(void* s, int select) {
     __try { return InPlace2(f, select); } __except (EXCEPTION_EXECUTE_HANDLER) { return -6; }
 }
 static Setting* gChanged; static int gMoveDown; static double gMoveAt;   // after the rows are shown again the selection is on the first row: it is walked back to the row that was changed, by Down keys given to the menu's movie
-int gRebuildMode = 15;   // test run: which of the calls are made (console: optmode); 8: in place
 static void Rebuild(void* s) {
     void* file = At<void*>(s, 0x70); uintptr_t* vt = At<uintptr_t*>(s, 0); if (!file || !Readable(file, 8) || At<void*>(file, 0) != gFileVt) return;
     gRebuildAt = Now(); unsigned title = gPageTitle; bool titled = gPage && gPageDecl && title && gTitleMode && Title(gPageDecl, title);
@@ -207,7 +230,7 @@ static bool PollMine(void* self) {
         int v = shown[i]; if (v < 0 || v == seen[i]) continue;   // only what was changed on the screen
         seen[i] = v; Setting& s = *gShown[i]; if (v == s.value) continue;
         if (&s == &gStartRow) { s.value = v; PageStart(); return false; }
-        s.value = v; At<int>(gRows[i].setting + kSettingWidget, kWidgetValue) = v; changed = true; Log("setting %s = %s", s.key, s.names[v]); RowChanged(&s); if (IsRoleRow(&s) || IsPageRow(&s)) { gRebuild = true; gChanged = &s; }
+        s.value = v; At<int>(gRows[i].setting + kSettingWidget, kWidgetValue) = v; changed = true; Log("setting %s = %s", s.key, s.names[v]); RowChanged(&s); if (IsRoleRow(&s) || IsPageRow(&s)) { gRebuild = true; gChanged = &s; gRebuildDue = Now() + 0.4; }
     }
     if (changed) { gOurRow = true; SaveSettings(); if (!gSet[kRole].value) SandboxRestart(); }
     return changed;
@@ -330,7 +353,7 @@ static void PollTick() {   // the game only reads the rows back when one of its 
     int& still = gStill; if (gFirstRow < 0) still = 0; else if (frame == lastFrame) ++still;   // the main menu has a player too and its counter runs: only a counter that stood still was a pause menu
     if (p != lastPlayer || GameState() != gFillState || (p && gFirstRow >= 0 && !gFile && frame != lastFrame && gArmed && still >= 3)) { lastPlayer = p; gFirstRow = -1; }
     gArmed = gFirstRow >= 0; lastFrame = frame;   // a map was loaded or left: the screen the rows were on is gone, nothing of it is read
-    if (gRebuild && gSection && gFirstRow >= 0 && !gFile && SectionAlive(gSection)) { gRebuild = false; void* s = gSection; __try { Rebuild(s); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("options rebuild failed %08x", GetExceptionCode()); gFirstRow = -1; } return; }
+    if (gRebuild && Now() >= gRebuildDue && gSection && gFirstRow >= 0 && !gFile && SectionAlive(gSection)) { gRebuild = false; void* s = gSection; __try { Rebuild(s); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("options rebuild failed %08x", GetExceptionCode()); gFirstRow = -1; } return; }
     if (gMoveDown > 0 && gFirstRow >= 0 && gSection && Now() > gMoveAt) { static bool held; bool down = !held; if (held) --gMoveDown; held = down; gMoveAt = Now() + 0.07; MovieKey(gSection, down); return; }   // all set before the key: the movie answers a key by asking the rows again, which comes back here
     if (gFirstRow < 0) gMoveDown = 0;
     static double next; if (!gSection || gFirstRow < 0 || gFile || gMoveDown > 0 || Now() < next) return; next = Now() + 0.2;
