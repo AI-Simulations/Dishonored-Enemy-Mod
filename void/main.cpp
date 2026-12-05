@@ -124,7 +124,19 @@ static void KeepLastMap() { if (!InMission()) return; std::string k = MapKey(); 
 void LoadSettings() { char last[128] = ""; GetPrivateProfileStringA("Sandbox", "LastMap", "", last, sizeof last, gIni.c_str()); gLastMap = last; for (Setting* s : LoadoutRows(-1)) { int v = GetPrivateProfileIntA("Sandbox", s->key, s->value, gIni.c_str()); if (v >= 0 && v < static_cast<int>(s->names.size())) s->value = v; }
     for (auto& s : gPower) { int v = GetPrivateProfileIntA("Sandbox", s.key, s.value, gIni.c_str()); if (v >= 0 && v < static_cast<int>(s.names.size())) s.value = v; }
     for (auto& s : gSet) { int v = GetPrivateProfileIntA("Sandbox", s.key, s.value, gIni.c_str()); if (v >= 0 && v < static_cast<int>(s.names.size())) s.value = v; } }
-void SaveSettings() { for (Setting* s : LoadoutRows(-1)) WritePrivateProfileStringA("Sandbox", s->key, std::to_string(s->value).c_str(), gIni.c_str()); for (auto& s : gSet) WritePrivateProfileStringA("Sandbox", s.key, std::to_string(s.value).c_str(), gIni.c_str()); for (auto& s : gPower) WritePrivateProfileStringA("Sandbox", s.key, std::to_string(s.value).c_str(), gIni.c_str()); }
+// Each WritePrivateProfileString rewrites the whole file: all the rows took about 60 ms, one frame of the menu stood
+// still at every change. The values are taken here and written on a pool thread; a newer snapshot makes an older one
+// that has not been written yet drop out.
+struct SaveJob { long gen; std::vector<std::pair<const char*, int>> rows; };
+static SRWLOCK gSaveLock = SRWLOCK_INIT; static volatile long gSaveGen, gSaveDone;
+void SaveSettings() {
+    auto* job = new SaveJob{InterlockedIncrement(&gSaveGen), {}};
+    for (Setting* s : LoadoutRows(-1)) job->rows.push_back({s->key, s->value}); for (auto& s : gSet) job->rows.push_back({s.key, s.value}); for (auto& s : gPower) job->rows.push_back({s.key, s.value});
+    if (!QueueUserWorkItem([](void* p) -> DWORD { SaveJob* j = static_cast<SaveJob*>(p); AcquireSRWLockExclusive(&gSaveLock);
+            if (j->gen > gSaveDone) { gSaveDone = j->gen; for (auto& r : j->rows) WritePrivateProfileStringA("Sandbox", r.first, std::to_string(r.second).c_str(), gIni.c_str()); }
+            ReleaseSRWLockExclusive(&gSaveLock); delete j; return 0; }, job, WT_EXECUTEDEFAULT)) {
+        for (auto& r : job->rows) WritePrivateProfileStringA("Sandbox", r.first, std::to_string(r.second).c_str(), gIni.c_str()); delete job; }
+}
 double Now() { static LARGE_INTEGER f, s; LARGE_INTEGER n; if (!f.QuadPart) { QueryPerformanceFrequency(&f); QueryPerformanceCounter(&s); } QueryPerformanceCounter(&n); return double(n.QuadPart - s.QuadPart) / f.QuadPart; }
 // Frame time: the time between two frames of the game, and the time each part of the mod took in it (worst and mean).
 static const char* const kPart[] = {"frame", "probe", "console+menu", "cheats", "spawns", "sandbox", "sides", "bodies", "brain", "pro"};

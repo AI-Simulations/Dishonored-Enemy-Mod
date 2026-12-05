@@ -153,16 +153,17 @@ static int InPlace2(void* f, int select) {
     Iggy<int>("IggyNameRef", &tabs, &section, "settingsTabs"); if (void* t = Iggy<void*>("IggyRefOfPath", &tabs, 0)) Iggy<void>("IggyRefFree", f, t);   // read: maps the rows again
     Iggy<void>("IggyPathOfRef", &screen, f, ref); Iggy<int>("IggyNameRef", &list, &screen, "optionsList");
     Iggy<int>("IggyNameRef", &sel, &list, "selection");
-    void* rows = Iggy<void*>("IggyRefOfPath", &tab0, 0); int r = -3;
+    double t0 = Now(); void* rows = Iggy<void*>("IggyRefOfPath", &tab0, 0); int r = -3;
     if (rows) { r = Iggy<int>("IggySetRef", &list, uintptr_t(0), "data", rows) ? 0 : -3; Iggy<void>("IggyRefFree", f, rows); }
     // The data reset the selection (none, the first row to come, disabled); enabling the list selects initSelectedIndex
     // at once, where setting selectedIndex on the disabled list showed the first row for a frame.
-    { IggyPath cont; Iggy<int>("IggyNameRef", &cont, &list, "container"); RestRows(f, &cont, Iggy<uintptr_t>("IggyName", f, "getChildAt", 10), 2); }
+    double t1 = Now(); { IggyPath cont; Iggy<int>("IggyNameRef", &cont, &list, "container"); RestRows(f, &cont, Iggy<uintptr_t>("IggyName", f, "getChildAt", 10), 2); }
     Iggy<int>("IggySetS32", &sel, uintptr_t(0), "initSelectedIndex", select);
     Iggy<int>("IggySetBool", &list, uintptr_t(0), "enabled", 1);
     // The movie shows frame changes (the rows' states) only at its next tick, after this frame is drawn: the old states
     // showed for a frame (the first row lit). The movie is ticked through the state animations before the frame is drawn.
-    for (int i = 0; i < 15; ++i) Iggy<void>("IggyTick", f);
+    double t2 = Now(); for (int i = 0; i < 15; ++i) Iggy<void>("IggyTick", f);
+    if (!TestDir().empty()) Log("in place: data %.1f ms, rest and select %.1f ms, 15 ticks %.1f ms", (t1 - t0) * 1000, (t2 - t1) * 1000, (Now() - t2) * 1000);
     Iggy<void>("IggyRefFree", f, ref); return r;
 }
 static int InPlace(void* s, int select) {
@@ -172,17 +173,18 @@ static int InPlace(void* s, int select) {
 static Setting* gChanged; static int gMoveDown; static double gMoveAt;   // after the rows are shown again the selection is on the first row: it is walked back to the row that was changed, by Down keys given to the menu's movie
 static void Rebuild(void* s) {
     void* file = At<void*>(s, 0x70); uintptr_t* vt = At<uintptr_t*>(s, 0); if (!file || !Readable(file, 8) || At<void*>(file, 0) != gFileVt) return;
-    gRebuildAt = Now(); unsigned title = gPageTitle; bool titled = gPage && gPageDecl && title && gTitleMode && Title(gPageDecl, title);
+    gRebuildAt = Now(); double tr = gRebuildAt; unsigned title = gPageTitle; bool titled = gPage && gPageDecl && title && gTitleMode && Title(gPageDecl, title);
     GameScope scope; int inPlace = -7;
     if (gRebuildMode & 8) {
-        reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file);
+        double t = Now(); reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file);
+        if (!TestDir().empty()) Log("in place: slots 8 and 4 %.1f ms", (Now() - t) * 1000);
         int row = -1; for (int i = 0; i < N(); ++i) if (gShown[i] == gChanged) row = gFirstRow + i;
         inPlace = InPlace(s, row < 0 ? 0 : row);
     }
     if (inPlace != 0) { if (gRebuildMode & 4) reinterpret_cast<void (*)(void*, int)>(vt[11])(s, 0); if (gRebuildMode & 1) reinterpret_cast<void (*)(void*)>(vt[8])(s); reinterpret_cast<void (*)(void*, void*)>(vt[4])(s, file); if (gRebuildMode & 2) reinterpret_cast<void (*)(void*)>(vt[6])(s); }
     if (titled) Title(gPageDecl, title);
     gMoveDown = 0; if (inPlace != 0) for (int i = 0; i < N(); ++i) if (gShown[i] == gChanged) gMoveDown = gFirstRow + i;
-    gMoveAt = Now() + 0.25; if (!TestDir().empty()) Log("rows shown again%s (%d): %d sandbox rows from row %d, %d shown, selection %d down", inPlace == 0 ? " in place" : "", inPlace, N(), gFirstRow, gRowsShown, gMoveDown);
+    gMoveAt = Now() + 0.25; if (!TestDir().empty()) Log("rebuild %.1f ms", (Now() - tr) * 1000); if (!TestDir().empty()) Log("rows shown again%s (%d): %d sandbox rows from row %d, %d shown, selection %d down", inPlace == 0 ? " in place" : "", inPlace, N(), gFirstRow, gRowsShown, gMoveDown);
 }   // gArmed: the rows were on the screen at the last tick too
 static uintptr_t gPollRet; static bool gPolling, gPollDirty; static int gPollK;
 static bool MyVisible(void* self, void* setting) {
@@ -232,7 +234,7 @@ static bool PollMine(void* self) {
         if (&s == &gStartRow) { s.value = v; PageStart(); return false; }
         s.value = v; At<int>(gRows[i].setting + kSettingWidget, kWidgetValue) = v; changed = true; Log("setting %s = %s", s.key, s.names[v]); RowChanged(&s); if (IsRoleRow(&s) || IsPageRow(&s)) { gRebuild = true; gChanged = &s; gRebuildDue = Now() + 0.4; }
     }
-    if (changed) { gOurRow = true; SaveSettings(); if (!gSet[kRole].value) SandboxRestart(); }
+    if (changed) { double t = Now(); gOurRow = true; SaveSettings(); double t1 = Now(); if (!gSet[kRole].value) SandboxRestart(); if (!TestDir().empty()) Log("change: save %.1f ms, restart %.1f ms", (t1 - t) * 1000, (Now() - t1) * 1000); }
     return changed;
 }
 static void GameRow() { if (gGameRow) return; gGameRow = true; if (!TestDir().empty()) Log("apply question: a game setting was changed"); }

@@ -470,7 +470,11 @@ void SandboxTick(float) {
         if (Now() < S.at) break;
         S.at = Now() + 1;
         static const int lives[] = {1, 2, 3, 5, 10, -1}; S.proLives = lives[gSet[kProLives].value]; S.start = Origin(p);
-        void* body = FindBody(S.start, Distance(), gSet[kRole].value); if (!body) break;   // safe places have nobody to play
+        void* body = FindBody(S.start, Distance(), gSet[kRole].value);
+        if (!body) {   // a map with no enemy at all (the Dreadful Wale, where Death of the Outsider's first mission starts): say so once, the takeover comes with the next map
+            int n = 0, h = 0; float closest = 1e9f; for (void* e : Npcs()) { ++n; if (Hostile(e)) { ++h; closest = (std::min)(closest, Len(Origin(e) - S.start)); } }
+            static void* told; if (!h && told != p) { told = p; Msg("Nobody to play here: you take over an enemy in the next map.", 8); }
+            if (!TestDir().empty()) Log("waiting: nobody to play (%d characters, %d hostile, nearest hostile %.0f m)", n, h, closest); break; }   // safe places have nobody to play
         Vec3 at = S.start; if (!Become(body)) { S.at = Now() + 3; break; } S.phase = kPlaying;
         if (!SpawnPro(at)) Msg("The protagonist could not enter this mission.");
         break; }

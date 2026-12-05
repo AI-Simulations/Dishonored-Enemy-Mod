@@ -625,6 +625,21 @@ and the runaway position is diagnosed.
 - Proof frames (0/50/100/300/700 ms after the rows change): test/void_out/d2_pause_*ms.png, doto_pause_*ms.png;
   DOTO New Game through Mission Setup with Play As changed to Grand Guard then Start: mission 1 loads
   (doto_newgame_loaded.png).
+- Stall on a change (measured 2026-12-05 with the test-run timing lines "change:", "in place:", "rebuild"): SaveSettings
+  took 57-60 ms (every WritePrivateProfileString rewrites the whole ini file, about 60 rows); the rebuild 19-30 ms
+  (slots 8 and 4 about 11 ms, the Iggy data set 9-21 ms, RestRows under 1 ms, the 15 IggyTick calls about 2 ms).
+  SaveSettings now takes a snapshot and writes it on a pool thread (a newer snapshot drops an older unwritten one):
+  "change: save 0.0 ms". The change frame and the rebuild frame now take one frame each (about 25 ms at worst).
+- Death of the Outsider mission 1 with Play As Grand Guard showed no takeover: its first map is boat_01_p (the
+  Dreadful Wale), 706 entities and not one character, so nobody can be taken over, not even the nearest enemy. FindBody
+  already falls back to any hostile (another kind costs a 20000 penalty, it is not excluded). The mod now says so once
+  per map on the HUD ("Nobody to play here: you take over an enemy in the next map.", doto_wale_notice.png). Fresh map
+  loads with Play As set take over 3 s after the player has control (rich_district_02_p: opening at 4085.67, became
+  m_elite_01_veteran at 4088.67, doto_takeover_hud.png; D2 eotw_p from Mission Setup Start: d2_m2_takeover.png).
+- Final build, proof: d2_final_*ms.png and doto_final_*ms.png (pause menu Play As change), doto_setup_m1_final.png and
+  d2_setup_m2_final.png (Mission Setup, then Start loads the mission). The `map` console command hangs Death of the
+  Outsider's main thread ("main thread call timed out"): do not use it on the rig. The probe's `ents` lines now show
+  each entity's position.
 
 ## 2026-12-04: mission start and the frame time
 

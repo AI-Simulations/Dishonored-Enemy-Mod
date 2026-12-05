@@ -150,7 +150,7 @@ def test_power_rows_are_a_table_of_their_own():
     assert [k[1].split(':')[0] for k in keys[1:]] == ['Emily'] * 5 + ['Corvo'] * 5 + ['Billie'] * 3            # labelled per character
     assert '{"All", "None", "Campaign default"}, 0}' in body and 'LV {"Off", "Level 1", "Level 2"}, 2' in m and 'ON {"Off", "On"}, 1' in m   # everything on by default
     assert len(settings(m)) == 17                                                                              # the shared table is untouched
-    assert 'for (auto& s : gPower) WritePrivateProfileStringA("Sandbox", s.key' in m and 'for (auto& s : gPower) { int v = GetPrivateProfileIntA' in m
+    assert 'for (auto& s : gPower) job->rows.push_back({s.key, s.value})' in m and 'for (auto& s : gPower) { int v = GetPrivateProfileIntA' in m
     assert 'bool ProHas(int power) { return PowerLevel(power) > 0 &&' in read('void/pro.cpp')                  # a power that is off is never cast
     menu = read('void/menu.cpp'); assert 'gShown = Rows()' in menu and 'gIds[i], gRows[i].setting' in menu and 'kMaxRows = 28' in menu
 def test_chaos_rows():
@@ -192,7 +192,7 @@ def test_loadout_rows():
     keys = re.findall(r'\{\{"(Your\w+)", "([^"]+)"', l); assert len(keys) == len(set(k for k, _ in keys)) >= 30    # one ini key per row
     for stem in ('grapple', 'blink_billie', 'bolt_tranquilizer', 'stun_mine', 'gaussgun'): assert '"%s"' % stem in l
     assert 'if (preset < 2) continue;' in l                                    # As the campaign / As the enemy: the inventory is not touched
-    assert 'for (Setting* s : LoadoutRows(-1)) WritePrivateProfileStringA' in m and 'mine(gPageSolo.value - 1)' in m and 'if (page == 3 || page == 4) mine(page - 3);' in m
+    assert 'for (Setting* s : LoadoutRows(-1)) job->rows.push_back({s->key, s->value})' in m and 'mine(gPageSolo.value - 1)' in m and 'if (page == 3 || page == 4) mine(page - 3);' in m
     assert 'if (stem != part) continue;' in read('void/sandbox.cpp') and '"gun_player"' in l and '"ply_sword"' in l and 'ItemSetQuantity' in read('void/engine.cpp')
 def test_options_rows_stay_open_at_the_main_menu():
     assert 'frame != lastFrame && gArmed && still >= 3' in read('void/menu.cpp')
@@ -291,6 +291,13 @@ def test_play_as_changes_the_list_in_place():   # no close and reopen of the scr
     p = m[m.index('static int InPlace2('):m.index('static int InPlace(void* s')]
     assert p.index('RestRows(f, &cont') < p.index('"enabled", 1') < p.index('Iggy<void>("IggyTick", f)')   # rows at rest before the selection, the movie ticked before the frame is drawn (no first row lit for a frame)
     assert 'gRebuildDue = Now() + 0.4' in m and 'Now() >= gRebuildDue' in m   # after the changed row's slide: a widget recycled mid-slide stayed frozen (Killcam)
+def test_settings_are_written_off_the_frame():   # every WritePrivateProfileString rewrites the ini file: 60 ms of a frozen menu per change
+    m = read('void/main.cpp'); f = m[m.index('void SaveSettings() {'):]; f = f[:f.index('\n}\n')]
+    assert 'QueueUserWorkItem(' in f and 'if (j->gen > gSaveDone)' in f and f.index('job->rows.push_back') < f.index('QueueUserWorkItem(')
+def test_a_map_without_enemies_says_so():   # Death of the Outsider's mission 1 starts on the Dreadful Wale, where nobody lives
+    s = read('void/sandbox.cpp')
+    assert 'static void* told; if (!h && told != p) { told = p; Msg("Nobody to play here: you take over an enemy in the next map.", 8); }' in s
+    assert "(role != 7 && RoleOf(n) != role ? 20000.f : 0)" in s   # another kind is a penalty, not excluded: the nearest enemy when the kind is missing
 def test_readable_remembers_regions_for_a_frame():   # VirtualQuery per pointer check stalled the game for most of a second at every scan
     p = read('void/proxy.cpp'); f = p[p.index('bool Readable('):]; f = f[:f.index('\n}\n')]
     assert 'thread_local Known known[512]' in f and 'gFastRead && k.frame == frame && tick - k.tick < 50' in f and 'k = {from, to, frame, tick}' in f
