@@ -128,7 +128,7 @@ static void Frame(UObject* canvas) {
     if (!init) { init = true; LoadSettings(); MenuInit();
         oPlayerDamage = reinterpret_cast<TakeDamageFn>(Hook(0xab07c0, reinterpret_cast<void*>(MyPlayerDamage), 6));
         oNpcDamage = reinterpret_cast<TakeDamageFn>(Hook(0xb83390, reinterpret_cast<void*>(MyNpcDamage), 6));
-        oDying = reinterpret_cast<DyingFn>(Hook(0xab57d0, reinterpret_cast<void*>(MyDying), 8)); }
+        oDying = reinterpret_cast<DyingFn>(Hook(0xab57d0, reinterpret_cast<void*>(MyDying), 8)); HookTimeScale(); }
     double now = Now(); float dt = static_cast<float>(now - last); last = now; if (dt > 0.2f) dt = 0.2f;
     test::Tick();
     MenuTick();

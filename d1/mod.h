@@ -62,6 +62,7 @@ bool ConsoleKey(UINT msg, WPARAM w, LPARAM l);  // true: the game must not see t
 bool Cheat(const std::vector<std::string>& a);
 void CheatTick(float dt);
 bool OnDamage(UObject* pawn, int* damage, UObject* instigator);  // true: no damage at all
+void HookTimeScale();  // the console's timescale scales the world's time dilation the game sets every tick
 const char* const* CheatNames();
 void SetAmmo(UObject* pawn, int type, int count);  // count < 0: as many as fit
 void AddPower(const char* name, int level);

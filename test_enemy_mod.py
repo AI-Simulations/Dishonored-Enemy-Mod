@@ -153,4 +153,9 @@ class D1Mod(unittest.TestCase):
         self.assertIn("if (O.fast) InterpRate(p, 0); O.open = false;", s, "and gets its own rate back once the player has control")
         self.assertIn('ue::Set(i, "PlayRate", rate)', s); self.assertIn("a == base || a == p || a == pc", s, "only the Matinees that move the player, his boat or his camera")
 
+    def test_timescale_scales_the_world_dilation_the_game_sets(self):
+        c = src("cheats.cpp"); m = src("main.cpp")   # SetGameSpeed and TimeDilation writes were undone every tick by DishonoredGameInfo's time update
+        self.assertIn("0xd9, 0x98, 0x84, 0x03, 0x00, 0x00", c); self.assertIn("Hook(0x9fd784, reinterpret_cast<void*>(ScaledDilation), 6)", c)
+        self.assertIn("fmul dword ptr [gWorldScale]", c); self.assertIn("static void SetWorld(float timescale) { gWorldScale = timescale; }", c); self.assertIn("HookTimeScale(); }", m)
+
 if __name__ == "__main__": unittest.main()

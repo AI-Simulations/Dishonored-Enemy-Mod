@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 namespace mod {
 static float gSpeed = 1, gScale = 1; static int gFly; static bool gFreeze; static Vec gFlyPos;
 static const char* const kNames[] = {"god", "demigod", "noclip", "ufo", "notarget", "give", "take", "infmana", "infammo", "timescale", "g_speed", "jump_height", "g_gravity", "cg_fov", "kill", "killall", "ai_killall", "ai_freeze", "ai_list",
@@ -107,7 +108,18 @@ static bool Blind(UObject* npc, bool v) {
     act->at<uint32_t>(0xf8) = v ? 7 : 0; ue::Call(c, "OnAISetSenses", &act); return true;
 }
 bool OnDamage(UObject*, int*, UObject*) { return gSet[kGod].value == 1; }
-static void SetWorld(float timescale) { UObject* w = ue::Get<UObject*>(Controller(), "WorldInfo"); UObject* g = w ? ue::Get<UObject*>(w, "Game") : nullptr; if (g) { struct { float t; } p = {timescale}; ue::Call(g, "SetGameSpeed", &p); } }
+// The world's time speed. DishonoredGameInfo's time update (exe 0x9fd2e0, every tick) sets its dilations back to 1,
+// applies Bend Time and stores WorldInfo.TimeDilation = m_fCurrentPlayerTimeDilation (fstp at 0x9fd784); GameInfo.GameSpeed
+// is never read, so SetGameSpeed and writes to TimeDilation did nothing. That store is scaled by the console's timescale,
+// so it holds until changed (across maps too) and Bend Time still works on top of it.
+static float gWorldScale = 1; static void* oDilationStore;
+static __declspec(naked) void ScaledDilation() { __asm { fmul dword ptr [gWorldScale] } __asm { jmp dword ptr [oDilationStore] } }
+void HookTimeScale() {
+    static const uint8_t kStore[] = {0xd9, 0x98, 0x84, 0x03, 0x00, 0x00};  // fstp dword ptr [eax+0x384]
+    if (memcmp(reinterpret_cast<void*>(0x9fd784), kStore, sizeof kStore) == 0) oDilationStore = Hook(0x9fd784, reinterpret_cast<void*>(ScaledDilation), 6);
+    else Log("timescale: the game's time update is not where expected; timescale is off");
+}
+static void SetWorld(float timescale) { gWorldScale = timescale; }
 static void Fly(int mode) {  // 0 walk, 1 noclip, 2 ufo
     UObject* p = Player(); gFly = mode;
     gFlyPos = p->at<Vec>(0xc4);
